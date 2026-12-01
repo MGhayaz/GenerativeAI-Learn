@@ -9,6 +9,28 @@ from models.schemas import ToolExecutionSummary,ToolCallRecord,ToolResult
 from tools.limiter import cap_text
 
 # NOTE MOST_COMPLEX_THING IN PROJECT ,READ ALL TO UNDERSTAND
+
+def build_tool_call_record(
+    tool_call: types.FunctionCall,
+    result: ToolResult,
+    latency_ms: int,
+) -> ToolCallRecord:
+    raw_output = result.result or result.error or ""
+
+    return ToolCallRecord(
+        tool_name=tool_call.name,
+        arguments=dict(tool_call.args or {}),
+        status=(
+            "awaiting_confirmation" if result.requires_confirmation
+            else "success" if result.success
+            else "error"
+        ),
+        result=(result.result or "")[:2000] or None,
+        error=(result.error or "")[:2000] or None,
+        latency_ms=latency_ms,
+        output_chars=len(raw_output),
+        truncated=len(raw_output) > settings.max_tool_output_chars,
+    )
 def handle_tool_calls(
     response,
     history,
@@ -31,24 +53,13 @@ def handle_tool_calls(
         if result.requires_confirmation:
             summary.requires_confirmation = True
             summary.pending_action = result.pending_action # tool name to tool name and argument to argument pass
-        raw_output = result.result or result.error or ""
         summary.records.append(
-            ToolCallRecord(
-                tool_name=tool_call.name,
-                arguments=dict(tool_call.args or {}),
-                status=(
-                    "awaiting_confirmation" if result.requires_confirmation
-                    else "success" if result.success
-                    else "error"
-                ),
-                result=(result.result or "")[:2000] or None,
-                error=(result.error or "")[:2000] or None,
+            build_tool_call_record(
+                tool_call=tool_call,
+                result=result,
                 latency_ms=latency_ms,
-                output_chars=len(raw_output),
-                truncated=len(raw_output) > settings.max_tool_output_chars,
             )
         )    
-
         tool_response_parts.append(
             build_tool_response_part(
                 function_name=tool_call.name,
