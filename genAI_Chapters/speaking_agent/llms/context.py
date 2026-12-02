@@ -180,6 +180,34 @@ def _build_turn_views(
         for index, turn in enumerate(turns[start:], start=start)
     ]
 
+def _trim_turn_views(
+    views: list[_TurnView],
+    start: int,
+    turn_count: int,
+    high: int,
+    low: int,
+    params: ContextParams,
+) -> tuple[int, int]:
+    """Drop oldest turn views until LOW is reached or the minimum is preserved."""
+    total = sum(view.footprint for view in views)
+    new_start = start
+
+    if total > high:
+        limit = max(start, turn_count - params.min_recent_turns)
+
+        while total > low and new_start < limit:
+            total -= views[new_start - start].footprint
+            new_start += 1
+
+        if total > high:
+            logger.warning(
+                "Recent turns alone (%d tokens) exceed history budget (%d)",
+                total,
+                high,
+            )
+
+    return new_start, total
+
 def build_context(
     state: ConversationState,
     user_text: str = "",
@@ -214,17 +242,14 @@ def build_context(
     user_est, high, low = _calculate_history_budget(user_text, params)
 
     # F6: watermark trimming
-    total = sum(view.footprint for view in views)
-    new_start = start
-    if total > high:
-        limit = max(start, len(turns) - params.min_recent_turns)
-        while total > low and new_start < limit:
-            total -= views[new_start - start].footprint
-            new_start += 1
-        if total > high:
-            logger.warning(
-                "Recent turns alone (%d tokens) exceed history budget (%d)", total, high
-            )
+    new_start, total = _trim_turn_views(
+        views=views,
+        start=start,
+        turn_count=len(turns),
+        high=high,
+        low=low,
+        params=params,
+    )
 
     kept = views[new_start - start:]
     contents = [content for view in kept for content in view.contents]

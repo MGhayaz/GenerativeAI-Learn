@@ -1,6 +1,6 @@
 from google.genai import types
 
-from llms.context import ConversationState, ContextParams ,build_context , compact_content,_calculate_history_budget,_build_turn_views
+from llms.context import ConversationState, ContextParams ,build_context , compact_content,_calculate_history_budget,_build_turn_views,_trim_turn_views,_TurnView
 
 
 def user_text(text: str) -> types.Content:
@@ -394,6 +394,86 @@ def test_trimmed_context_keeps_invariants():
         if any(p.function_call for p in content.parts):
             assert any(p.function_response for p in built.contents[i + 1].parts)
 
+def test_trim_turn_views_drops_oldest_until_low():
+    views = [
+        _TurnView(contents=[], footprint=400, chars_saved=0)
+        for _ in range(6)
+    ]
+    params = make_params(min_recent_turns=2)
+
+    new_start, total = _trim_turn_views(
+        views=views,
+        start=0,
+        turn_count=6,
+        high=2000,
+        low=1000,
+        params=params,
+    )
+
+    assert new_start == 4
+    assert total == 800
+
+
+def test_trim_turn_views_respects_existing_start():
+    views = [
+        _TurnView(contents=[], footprint=400, chars_saved=0)
+        for _ in range(4)
+    ]
+    params = make_params(min_recent_turns=2)
+
+    new_start, total = _trim_turn_views(
+        views=views,
+        start=2,
+        turn_count=6,
+        high=1000,
+        low=500,
+        params=params,
+    )
+
+    assert new_start == 4
+    assert total == 800
+
+
+def test_trim_turn_views_preserves_minimum_recent_turns(caplog):
+    views = [
+        _TurnView(contents=[], footprint=900, chars_saved=0)
+        for _ in range(3)
+    ]
+    params = make_params(min_recent_turns=2)
+
+    with caplog.at_level("WARNING"):
+        new_start, total = _trim_turn_views(
+            views=views,
+            start=0,
+            turn_count=3,
+            high=1000,
+            low=500,
+            params=params,
+        )
+
+    assert new_start == 1
+    assert total == 1800
+    assert "Recent turns alone (1800 tokens) exceed history budget (1000)" in caplog.text
+
+
+def test_trim_turn_views_does_not_trim_below_high():
+    views = [
+        _TurnView(contents=[], footprint=300, chars_saved=0)
+        for _ in range(3)
+    ]
+    params = make_params()
+
+    new_start, total = _trim_turn_views(
+        views=views,
+        start=0,
+        turn_count=3,
+        high=1000,
+        low=500,
+        params=params,
+    )
+
+    assert new_start == 0
+    assert total == 900
 
 def test_same_input_same_output_with_params():
     state = make_state()
