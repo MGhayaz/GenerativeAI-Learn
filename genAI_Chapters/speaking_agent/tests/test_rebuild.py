@@ -1,6 +1,6 @@
 from google.genai import types
 
-from llms.context import state_from_docs
+from llms.context import state_from_docs,_turn_from_doc
 from tests.test_context import (
     AWAITING_TURN,
     PLAIN_TURN,
@@ -75,3 +75,26 @@ def test_thought_signature_survives_db_roundtrip():
     )
     state = state_from_docs("conv_test", [doc(1, [user_text("q"), content])])
     assert state.turns[0].contents[1].parts[0].thought_signature == b"sig-bytes-123"
+
+def test_turn_from_doc_rebuilds_valid_document():
+    source = doc(5, TOOL_TURN, "partial_failure", footprint=321)
+
+    turn = _turn_from_doc(source)
+
+    assert turn is not None
+    assert turn.turn_index == 5
+    assert turn.status == "partial_failure"
+    assert turn.footprint_tokens == 321
+    assert dump(turn.contents) == dump(TOOL_TURN)
+
+
+def test_turn_from_doc_skips_unretained_status():
+    source = doc(5, PLAIN_TURN, status="failed")
+
+    assert _turn_from_doc(source) is None
+
+
+def test_turn_from_doc_skips_non_replayable_document():
+    source = doc(5, [user_text("incomplete")])
+
+    assert _turn_from_doc(source) is None

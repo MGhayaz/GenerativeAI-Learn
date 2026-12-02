@@ -289,18 +289,42 @@ def _is_replayable(doc: dict) -> bool:
     )
     return starts_with_user_text and last.get("role") == "model"
 
+def _turn_from_doc(doc: dict) -> TurnUnit | None:
+    """Rebuild one retained, replayable database document as a TurnUnit."""
+    status = doc.get("status")
+
+    if status not in RETAINED_STATUSES or not _is_replayable(doc):
+        return None
+
+    try:
+        contents = contents_from_docs(doc["llm_contents"])
+    except Exception:
+        logger.exception(
+            "Skipping turn %s: rebuild failed",
+            doc.get("turn_index"),
+        )
+        return None
+
+    return TurnUnit(
+        turn_index=doc["turn_index"],
+        contents=contents,
+        footprint_tokens=doc.get("footprint_tokens"),
+        status=status,
+    )
+
 def state_from_docs(conversation_id: str, docs: list[dict]) -> ConversationState:
-    """DB docs se state rebuild. Failed, adhoore (purane format) aur kharab docs skip."""
+    """DB docs se state rebuild. Failed, adhoore (purane version schema format) aur kharab docs skip."""
     state = ConversationState(conversation_id=conversation_id)
     for doc in sorted(docs, key=lambda d: d.get("turn_index", 0)):
-        if doc.get("status") not in RETAINED_STATUSES or not _is_replayable(doc):
+        turn = _turn_from_doc(doc)
+
+        if turn is None:
             continue
-        try:
-            contents = contents_from_docs(doc["llm_contents"])
-        except Exception:
-            logger.exception("Skipping turn %s: rebuild failed", doc.get("turn_index"))
-            continue
+
         state.commit_turn(
-            doc["turn_index"], contents, doc.get("footprint_tokens"), doc["status"]
+            turn.turn_index,
+            turn.contents,
+            turn.footprint_tokens,
+            turn.status,
         )
     return state
