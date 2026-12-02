@@ -54,17 +54,6 @@ class ConversationState:
         return True
 
 @dataclass(frozen=True)
-class ContextParams:
-    input_budget_tokens: int      # ek call ka soft prompt limit
-    fixed_overhead_tokens: int    # S: system prompt + tool schemas
-    tool_reserve_tokens: int      # R: tool loop ke liye jagah
-    low_ratio: float = 0.6
-    keep_full_turns: int = 2      # itne recent turns ke outputs compact nahi hote
-    min_recent_turns: int = 2     # itne turns kabhi drop nahi hote
-    old_output_max_chars: int = 300
-    chars_per_token: float = 3.5
-
-@dataclass(frozen=True)
 class BuiltContext:
     contents: list[types.Content]
     turns_included: int
@@ -76,6 +65,36 @@ class _TurnView:
     contents: list[types.Content]
     footprint: int       # effective footprint (compaction ke baad)
     chars_saved: int
+
+@dataclass(frozen=True)
+class ContextParams:
+    input_budget_tokens: int      # ek call ka soft prompt limit
+    fixed_overhead_tokens: int    # S: system prompt + tool schemas
+    tool_reserve_tokens: int      # R: tool loop ke liye jagah
+    low_ratio: float = 0.6
+    keep_full_turns: int = 2      # itne recent turns ke outputs compact nahi hote
+    min_recent_turns: int = 2     # itne turns kabhi drop nahi hote
+    old_output_max_chars: int = 300
+    chars_per_token: float = 3.5
+
+def _calculate_history_budget(
+    user_text: str,
+    params: ContextParams,
+) -> tuple[int, int, int]:
+    """Calculate user token estimate and HIGH/LOW history budgets."""
+    user_est = estimate_tokens(user_text, params.chars_per_token)
+
+    high = max(
+        0,
+        params.input_budget_tokens
+        - params.fixed_overhead_tokens
+        - user_est
+        - params.tool_reserve_tokens,
+    )
+    low = int(high * params.low_ratio)
+
+    return user_est, high, low
+
 
 # shrink,compact_content : purane tool outputs ko compact karna, aur window trim karna.
 
@@ -144,6 +163,23 @@ def _view_turn(turn: TurnUnit, compact: bool, params: ContextParams) -> _TurnVie
     saved_tokens = int(chars_saved / params.chars_per_token)
     return _TurnView(contents, max(1, base - saved_tokens), chars_saved)
 
+def _build_turn_views(
+    turns: list[TurnUnit],
+    start: int,
+    params: ContextParams,
+) -> list[_TurnView]:
+    """Build compacted views while keeping recent turns untouched."""
+    full_from = len(turns) - params.keep_full_turns
+
+    return [
+        _view_turn(
+            turn,
+            compact=index < full_from,
+            params=params,
+        )
+        for index, turn in enumerate(turns[start:], start=start)
+    ]
+
 def build_context(
     state: ConversationState,
     user_text: str = "",
@@ -172,22 +208,10 @@ def build_context(
         )
 
     # F7: sirf last keep_full_turns poore, baaki compact
-    full_from = len(turns) - params.keep_full_turns
-    views = [
-        _view_turn(turn, compact=index < full_from, params=params)
-        for index, turn in enumerate(turns[start:], start=start)
-    ]
+    views = _build_turn_views(turns, start, params)
 
     # F5: budget
-    user_est = estimate_tokens(user_text, params.chars_per_token)
-    high = max(
-        0,
-        params.input_budget_tokens
-        - params.fixed_overhead_tokens
-        - user_est
-        - params.tool_reserve_tokens,
-    )
-    low = int(high * params.low_ratio)
+    user_est, high, low = _calculate_history_budget(user_text, params)
 
     # F6: watermark trimming
     total = sum(view.footprint for view in views)

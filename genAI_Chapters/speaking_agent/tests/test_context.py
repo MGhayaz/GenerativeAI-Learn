@@ -1,6 +1,6 @@
 from google.genai import types
 
-from llms.context import ConversationState, ContextParams ,build_context , compact_content
+from llms.context import ConversationState, ContextParams ,build_context , compact_content,_calculate_history_budget,_build_turn_views
 
 
 def user_text(text: str) -> types.Content:
@@ -113,6 +113,45 @@ def test_commit_turn_copies_input_list():
 def test_same_input_same_output():
     state = make_state()
     assert dump(build_context(state).contents) == dump(build_context(state).contents)
+
+def test_build_turn_views_compacts_old_turns_and_keeps_recent_full():
+    state = ConversationState(conversation_id="conv_test")
+
+    for i in (1, 2, 3):
+        state.commit_turn(i, big_tool_turn(i), 500, "success")
+
+    params = make_params(
+        keep_full_turns=1,
+        old_output_max_chars=300,
+    )
+
+    views = _build_turn_views(state.turns, 0, params)
+
+    assert len(views) == 3
+    assert views[0].chars_saved > 0
+    assert views[1].chars_saved > 0
+    assert views[2].chars_saved == 0
+
+    first_result = views[0].contents[2].parts[0].function_response.response["result"]
+    last_result = views[2].contents[2].parts[0].function_response.response["result"]
+
+    assert len(first_result) < 1000
+    assert len(last_result) == 1000
+
+
+def test_build_turn_views_respects_existing_window_start():
+    state = ConversationState(conversation_id="conv_test")
+
+    for i in (1, 2, 3):
+        state.commit_turn(i, big_tool_turn(i), 500, "success")
+
+    params = make_params(keep_full_turns=1)
+
+    views = _build_turn_views(state.turns, 1, params)
+
+    assert len(views) == 2
+    assert views[0].chars_saved > 0
+    assert views[1].chars_saved == 0
 
 def test_compact_trims_long_result():
     content = tool_response("execute_command", "x" * 1000)
@@ -258,6 +297,39 @@ def test_window_start_persisted_gives_hysteresis():
     assert trimmed.info.trimmed_this_turn is True
     assert trimmed.window_start == 8
 
+def test_calculate_history_budget():
+    params = make_params(
+        input_budget_tokens=1000,
+        fixed_overhead_tokens=600,
+        tool_reserve_tokens=200,
+        low_ratio=0.5,
+    )
+
+    user_est, high, low = _calculate_history_budget(
+        user_text="x" * 70,
+        params=params,
+    )
+
+    assert user_est == 20
+    assert high == 180
+    assert low == 90
+
+
+def test_calculate_history_budget_never_returns_negative_high():
+    params = make_params(
+        input_budget_tokens=100,
+        fixed_overhead_tokens=200,
+        tool_reserve_tokens=100,
+    )
+
+    user_est, high, low = _calculate_history_budget(
+        user_text="A" * 100,
+        params=params,
+    )
+
+    assert user_est > 0
+    assert high == 0
+    assert low == 0
 
 def test_budget_math_uses_overhead_user_and_reserve():
     params = make_params(
