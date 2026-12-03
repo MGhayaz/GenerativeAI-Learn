@@ -208,6 +208,49 @@ def _trim_turn_views(
 
     return new_start, total
 
+def _build_context_contents(
+    views: list[_TurnView],
+) -> list[types.Content]:
+    """Flatten retained views and validate the context's first content."""
+    contents = [content for view in views for content in view.contents]
+
+    if contents:
+        first = contents[0]
+        if first.role != "user" or not first.parts or not first.parts[0].text:
+            raise ValueError("Built context must start with a user text content.")
+
+    return contents
+
+def _build_context_info(
+    state: ConversationState,
+    kept: list[_TurnView],
+    start: int,
+    new_start: int,
+    total: int,
+    user_est: int,
+    high: int,
+    low: int,
+    params: ContextParams,
+) -> ContextInfo:
+    """Build metadata describing the context sent to the LLM."""
+    turns = state.turns
+
+    return ContextInfo(
+        window_start_turn_index=(
+            turns[new_start].turn_index if new_start < len(turns) else None
+        ),
+        turns_in_window=len(kept),
+        turns_dropped_total=new_start,
+        turns_compacted=sum(1 for view in kept if view.chars_saved > 0),
+        chars_saved_by_compaction=sum(view.chars_saved for view in kept),
+        trimmed_this_turn=new_start > start,
+        fixed_overhead_tokens=params.fixed_overhead_tokens,
+        history_high=high,
+        history_low=low,
+        predicted_prompt_tokens=params.fixed_overhead_tokens + total + user_est,
+    )
+
+
 def build_context(
     state: ConversationState,
     user_text: str = "",
@@ -252,24 +295,18 @@ def build_context(
     )
 
     kept = views[new_start - start:]
-    contents = [content for view in kept for content in view.contents]
+    contents = _build_context_contents(kept)
 
-    if contents:
-        first = contents[0]
-        if first.role != "user" or not first.parts or not first.parts[0].text:
-            raise ValueError("Built context must start with a user text content.")
-
-    info = ContextInfo(
-        window_start_turn_index=turns[new_start].turn_index if new_start < len(turns) else None,
-        turns_in_window=len(kept),
-        turns_dropped_total=new_start,
-        turns_compacted=sum(1 for view in kept if view.chars_saved > 0),
-        chars_saved_by_compaction=sum(view.chars_saved for view in kept),
-        trimmed_this_turn=new_start > start,
-        fixed_overhead_tokens=params.fixed_overhead_tokens,
-        history_high=high,
-        history_low=low,
-        predicted_prompt_tokens=params.fixed_overhead_tokens + total + user_est,
+    info = _build_context_info(
+    state=state,
+    kept=kept,
+    start=start,
+    new_start=new_start,
+    total=total,
+    user_est=user_est,
+    high=high,
+    low=low,
+    params=params,
     )
     return BuiltContext(
         contents=contents,

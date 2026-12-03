@@ -1,6 +1,6 @@
 from google.genai import types
-
-from llms.context import ConversationState, ContextParams ,build_context , compact_content,_calculate_history_budget,_build_turn_views,_trim_turn_views,_TurnView
+import pytest
+from llms.context import ConversationState, ContextParams ,build_context , compact_content,_calculate_history_budget,_build_turn_views,_trim_turn_views,_TurnView,_build_context_info,_build_context_contents
 
 
 def user_text(text: str) -> types.Content:
@@ -237,6 +237,38 @@ def make_params(**overrides) -> ContextParams:
     )
     base.update(overrides)
     return ContextParams(**base)
+
+def test_build_context_contents_flattens_views_in_order():
+    first = user_text("first")
+    second = model_text("second")
+    third = user_text("third")
+
+    views = [
+        _TurnView(contents=[first, second], footprint=10, chars_saved=0),
+        _TurnView(contents=[third], footprint=10, chars_saved=0),
+    ]
+
+    contents = _build_context_contents(views)
+
+    assert contents == [first, second, third]
+
+
+def test_build_context_contents_returns_empty_list():
+    assert _build_context_contents([]) == []
+
+
+def test_build_context_contents_rejects_invalid_first_content():
+    invalid_first = model_text("unexpected model message")
+
+    views = [
+        _TurnView(contents=[invalid_first], footprint=10, chars_saved=0),
+    ]
+
+    with pytest.raises(
+        ValueError,
+        match="Built context must start with a user text content.",
+    ):
+        _build_context_contents(views)
 
 
 def big_tool_turn(i: int) -> list[types.Content]:
@@ -482,3 +514,87 @@ def test_same_input_same_output_with_params():
     b = build_context(state, "hi", params)
     assert dump(a.contents) == dump(b.contents)
     assert a.info == b.info and a.window_start == b.window_start    
+
+
+def test_build_context_info_reports_compaction_metadata():
+    state = state_with([500, 500, 500])
+    params = make_params(fixed_overhead_tokens=100)
+
+    kept = [
+        _TurnView(contents=[], footprint=300, chars_saved=100),
+        _TurnView(contents=[], footprint=500, chars_saved=0),
+    ]
+
+    info = _build_context_info(
+        state=state,
+        kept=kept,
+        start=0,
+        new_start=1,
+        total=800,
+        user_est=20,
+        high=880,
+        low=440,
+        params=params,
+    )
+
+    assert info.window_start_turn_index == 2
+    assert info.turns_in_window == 2
+    assert info.turns_dropped_total == 1
+    assert info.turns_compacted == 1
+    assert info.chars_saved_by_compaction == 100
+    assert info.trimmed_this_turn is True
+    assert info.fixed_overhead_tokens == 100
+    assert info.history_high == 880
+    assert info.history_low == 440
+    assert info.predicted_prompt_tokens == 920
+
+
+def test_build_context_info_respects_existing_window_start():
+    state = state_with([100, 100, 100, 100])
+    params = make_params()
+
+    kept = [
+        _TurnView(contents=[], footprint=100, chars_saved=0),
+        _TurnView(contents=[], footprint=100, chars_saved=0),
+    ]
+
+    info = _build_context_info(
+        state=state,
+        kept=kept,
+        start=2,
+        new_start=2,
+        total=200,
+        user_est=20,
+        high=880,
+        low=440,
+        params=params,
+    )
+
+    assert info.window_start_turn_index == 3
+    assert info.turns_in_window == 2
+    assert info.turns_dropped_total == 2
+    assert info.trimmed_this_turn is False
+
+
+def test_build_context_info_handles_empty_remaining_window():
+    state = state_with([100, 100])
+    params = make_params()
+
+    info = _build_context_info(
+        state=state,
+        kept=[],
+        start=0,
+        new_start=2,
+        total=0,
+        user_est=20,
+        high=880,
+        low=440,
+        params=params,
+    )
+
+    assert info.window_start_turn_index is None
+    assert info.turns_in_window == 0
+    assert info.turns_compacted == 0
+    assert info.chars_saved_by_compaction == 0
+    assert info.trimmed_this_turn is True
+    assert info.predicted_prompt_tokens == 20
