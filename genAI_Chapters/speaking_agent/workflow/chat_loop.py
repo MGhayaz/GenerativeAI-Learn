@@ -9,15 +9,71 @@ from database.repository import latest_conversation_id, load_turns,save_turn
 from llms import history, chat
 from llms.context import ConversationState , build_context, ContextParams,state_from_docs
 from llms.usage import compute_footprint, sum_usage
-from models.schemas import PendingAction , TurnRecord, ToolCallRecord,LLMCallRecord
+from models.schemas import PendingAction , TurnRecord, ToolCallRecord,LLMCallRecord,UsageTotals
 from speech import microphone, stt, tts, audio
 from workflow.action_confirmation import resolve_pending_action
+from dataclasses import dataclass
 
 from workflow.confirmation_message import build_confirmation_message
 from workflow.tool_loop import run_tool_loop
 
 logger = logging.getLogger(__name__)
 
+
+@dataclass(frozen=True)
+class TurnMetrics:
+    usage_totals: UsageTotals | None
+    footprint_tokens: int | None
+    footprint_source: str | None
+    actual_first_prompt_tokens: int | None
+    prediction_error_pct: float | None
+
+
+def _calculate_turn_metrics(
+    llm_calls: list[LLMCallRecord],
+    status: str,
+    user_text: str,
+    turn_contents: list[types.Content],
+    predicted_prompt_tokens: int,
+) -> TurnMetrics:
+    """Calculate usage, token footprint, and prompt prediction metrics."""
+    usage_totals = sum_usage(llm_calls) if llm_calls else None
+
+    footprint_tokens: int | None = None
+    footprint_source: str | None = None
+
+    if status != "failed" and llm_calls: # Agar turn failed hai toh footprint ka calculation nahi karna, kyuki agar LLM call fail hua toh uska usage bhi nahi milega, aur agar koi LLM call nahi hua toh footprint ka calculation bhi karke bekar
+            # awaiting turn mein gate ka function_response + hamara message
+            # kisi LLM call ko nahi gaye, wo E_tail hai
+        tail = turn_contents[-2:] if status == "awaiting_confirmation" else []
+
+        footprint_tokens, footprint_source = compute_footprint(
+            calls=llm_calls,
+            user_text=user_text, # speech text nahi, jo history mein gaya wo
+            tail_contents=tail,
+            turn_contents=turn_contents,
+        )
+
+    actual_first_prompt_tokens: int | None = None
+    prediction_error_pct: float | None = None
+
+    if llm_calls and llm_calls[0].usage.source == "api":
+        actual = llm_calls[0].usage.prompt_tokens
+
+        if actual:
+            actual_first_prompt_tokens = actual
+            prediction_error_pct = round(
+                (predicted_prompt_tokens - actual) / actual * 100,
+                1,
+            )
+
+    return TurnMetrics(
+        usage_totals=usage_totals,
+        footprint_tokens=footprint_tokens,
+        footprint_source=footprint_source,
+        actual_first_prompt_tokens=actual_first_prompt_tokens,
+        prediction_error_pct=prediction_error_pct,
+    )
 
 def _context_params() -> ContextParams:
     # R: tool loop ke worst case ke liye jagah (max iterations x max output tokens)
@@ -156,28 +212,21 @@ def run_conversation(resume: str | None = None) -> None:
             spoken_message = message.spoken
             current = history.append_model_text(current, assistant_message)    
         turn_contents = current
-        usage_totals = sum_usage(llm_calls) if llm_calls else None
+        metrics = _calculate_turn_metrics(
+            llm_calls=llm_calls,
+            status=status,
+            user_text=model_input,
+            turn_contents=turn_contents,
+            predicted_prompt_tokens=built.info.predicted_prompt_tokens,
+        )
 
-        footprint_tokens: int | None = None
-        footprint_source: str | None = None
-        if status != "failed" and llm_calls: # Agar turn failed hai toh footprint ka calculation nahi karna, kyuki agar LLM call fail hua toh uska usage bhi nahi milega, aur agar koi LLM call nahi hua toh footprint ka calculation bhi karke bekar
-            # awaiting turn mein gate ka function_response + hamara message
-            # kisi LLM call ko nahi gaye, wo E_tail hai
-            tail = turn_contents[-2:] if status == "awaiting_confirmation" else []
-            footprint_tokens, footprint_source = compute_footprint(
-                calls=llm_calls,
-                user_text=model_input,   # speech text nahi, jo history mein gaya wo
-                tail_contents=tail,
-                turn_contents=turn_contents,
-            )
-        # F8: pehli call ka predicted prompt vs actual
-        if llm_calls and llm_calls[0].usage.source == "api":
-            actual = llm_calls[0].usage.prompt_tokens
-            if actual:
-                built.info.actual_first_prompt_tokens = actual
-                built.info.prediction_error_pct = round(
-                    (built.info.predicted_prompt_tokens - actual) / actual * 100, 1
-                )        
+        usage_totals = metrics.usage_totals
+        footprint_tokens = metrics.footprint_tokens
+        footprint_source = metrics.footprint_source
+
+        if metrics.actual_first_prompt_tokens:
+            built.info.actual_first_prompt_tokens = metrics.actual_first_prompt_tokens
+            built.info.prediction_error_pct = metrics.prediction_error_pct        
         # failed turn state mein kabhi nahi jaata, purana del hack ab zaroori nahi    
         state.commit_turn(turn_index, turn_contents, footprint_tokens, status)
         save_turn(
