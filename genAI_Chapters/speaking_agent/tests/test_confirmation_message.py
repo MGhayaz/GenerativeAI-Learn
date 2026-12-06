@@ -1,7 +1,7 @@
 from pathlib import Path
 
 from models.schemas import PendingAction
-from workflow.confirmation_message import build_confirmation_message, probe_target
+from workflow.confirmation_message import build_confirmation_message, probe_target,_inspect_target
 
 
 def action(command: str) -> PendingAction:
@@ -108,3 +108,32 @@ def test_spoken_has_no_code_symbols(tmp_path):
     msg = build_confirmation_message(action('Remove-Item -Recurse "Instagram"'), make_playground(tmp_path))
     for symbol in ("\\", "`", "{", "}", ";", "Remove-Item"):
         assert symbol not in msg.spoken
+
+def test_inspect_target_resolves_relative_path(tmp_path: Path) -> None:
+    playground = make_playground(tmp_path)
+
+    result = _inspect_target(
+        command='Remove-Item "Instagram"',
+        target="Instagram",
+        working_dir=playground,
+    )
+
+    assert result is not None
+    assert result.resolved_path == (playground / "Instagram").resolve()
+    assert result.shown_path == "Instagram"
+    assert result.outside_workspace is False
+    assert result.info is not None
+    assert result.info.kind == "folder"
+
+
+def test_inspect_target_skips_probe_for_wildcard(tmp_path: Path) -> None:
+    playground = make_playground(tmp_path)
+
+    result = _inspect_target(
+        command='Remove-Item "*.txt"',
+        target="*.txt",
+        working_dir=playground,
+    )
+
+    assert result is not None
+    assert result.info is None

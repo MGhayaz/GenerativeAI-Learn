@@ -40,6 +40,12 @@ class TargetInfo:
     size_bytes: int = 0
     capped: bool = False  # MAX_PROBE_ENTRIES tak hi gine
 
+@dataclass(frozen=True)
+class TargetInspection:
+    resolved_path: Path
+    shown_path: str
+    outside_workspace: bool
+    info: TargetInfo | None
 
 def _base_dir(command: str, working_dir: Path) -> tuple[Path, str]:
     """Command ke shuru mein `cd X;` ho toh relative paths us X se resolve honge."""
@@ -99,6 +105,38 @@ def probe_target(path: Path, limit: int = MAX_PROBE_ENTRIES) -> TargetInfo:
     except OSError:
         return TargetInfo(path=path, kind="missing")
 
+def _inspect_target(
+    command: str,
+    target: str,
+    working_dir: Path,
+) -> TargetInspection | None:
+    """Resolve a command target and inspect its filesystem metadata."""
+    base, _ = _base_dir(command, working_dir)
+
+    has_wildcard = any(ch in target for ch in "*?$")
+    path = Path(target) if Path(target).is_absolute() else base / target
+
+    workspace = working_dir.resolve()
+
+    try:
+        resolved = path.resolve()
+        outside = not resolved.is_relative_to(workspace)
+        shown = (
+            resolved.relative_to(workspace).as_posix()
+            if not outside
+            else str(resolved)
+        )
+    except (OSError, ValueError):
+        return None
+
+    info = None if has_wildcard else probe_target(resolved)
+
+    return TargetInspection(
+        resolved_path=resolved,
+        shown_path=shown,
+        outside_workspace=outside,
+        info=info,
+    )
 
 def _fmt_size(size: int) -> str:
     value = float(size)
@@ -146,22 +184,23 @@ def build_confirmation_message(action: PendingAction, working_dir: Path) -> Conf
         return _generic(command)
 
     verb, irreversible, flags, targets = parsed
-    base, _ = _base_dir(command, working_dir)
     first = targets[0]
-    has_wildcard = any(ch in first for ch in "*?$")
-    path = Path(first) if Path(first).is_absolute() else base / first
+    inspection = _inspect_target(
+        command=command,
+        target=first,
+        working_dir=working_dir,
+    )
 
-    workspace = working_dir.resolve()
-    try:
-        resolved = path.resolve()
-        outside = not resolved.is_relative_to(workspace)
-        shown = resolved.relative_to(workspace).as_posix() if not outside else str(resolved)
-    except (OSError, ValueError):
+    if inspection is None:
         return _generic(command)
+
+    resolved = inspection.resolved_path
+    shown = inspection.shown_path
+    outside = inspection.outside_workspace
+    info = inspection.info
 
     extra = len(targets) - 1
     more = f" and {extra} more" if extra > 0 else ""
-    info = None if has_wildcard else probe_target(resolved)
 
     # kya hoga (display + spoken ke liye alag phrasing)
     if info is None:

@@ -14,6 +14,7 @@ from models.schemas import (
 )
 from workflow.tool_handler import handle_tool_calls
 
+# Purpose : This function processes tool calls and follow-up LLM responses for one turn. It handles multiple iterations of tool calls, accumulates records, and manages pending actions or confirmation requirements. originally it was in chat_loop.py but moved to tool_loop.py for better organization and separation of concerns.
 
 @dataclass
 class ToolLoopResult:

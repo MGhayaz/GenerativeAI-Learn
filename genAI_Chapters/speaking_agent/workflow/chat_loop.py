@@ -12,7 +12,7 @@ from llms.usage import compute_footprint, sum_usage
 from models.schemas import PendingAction , TurnRecord, ToolCallRecord,LLMCallRecord
 from speech import microphone, stt, tts, audio
 from workflow.action_confirmation import resolve_pending_action
-from workflow.tool_handler import handle_tool_calls
+
 from workflow.confirmation_message import build_confirmation_message
 from workflow.tool_loop import run_tool_loop
 
