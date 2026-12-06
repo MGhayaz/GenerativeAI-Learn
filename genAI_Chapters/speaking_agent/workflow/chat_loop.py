@@ -14,6 +14,7 @@ from speech import microphone, stt, tts, audio
 from workflow.action_confirmation import resolve_pending_action
 from workflow.tool_handler import handle_tool_calls
 from workflow.confirmation_message import build_confirmation_message
+from workflow.tool_loop import run_tool_loop
 
 logger = logging.getLogger(__name__)
 
@@ -116,31 +117,26 @@ def run_conversation(resume: str | None = None) -> None:
             " [trimmed]" if built.info.trimmed_this_turn else "",
         )
         try:
-            response, call = chat.generate_content(history=built.contents + current,iteration=1) # purpose: LLM se response generate karna, aur call record bhi return karna
-            llm_calls.append(call)
-            tool_iterations = 0
-        
-            while response.function_calls:
-                
-                tool_iterations += 1
-
-                if tool_iterations > settings.max_tool_iterations:
-                    raise LLMError("Tool iteration limit exceeded.")
-                # OUR TOOL HANDLER RETURNS A TUPLE WHICH INCLUDES A LIST - HISTORY WITH TOOLS RESPONSES AND EXCEUTIONSUMMARY WHICH MAKED DECISION FOR SUSPECIOUS/DANGER CAUSING COMMANDS
-                
-                current, tool_summary = handle_tool_calls(response=response, history=current) # pehle poori history jaati thi, ab sirf current. Ye apne andar current mein append karke wahi list return karta hai.
-                tool_records.extend(tool_summary.records)   # Agar LLM 2 baar tools call ke iterations kara toh second iteration ke time pehle iteration ke records accumulate kare
-
-                if tool_summary.requires_confirmation:
-                    pending_action = tool_summary.pending_action
-                    status = "awaiting_confirmation"
-                    break
-
-                response, call = chat.generate_followup(
+            response, call = chat.generate_content(
                 history=built.contents + current,
-                iteration=tool_iterations + 1,
-                )
-                llm_calls.append(call)
+                iteration=1,
+            )
+            llm_calls.append(call)
+
+            tool_result = run_tool_loop(
+                response=response,
+                history=current,
+                context_contents=built.contents,
+            )
+
+            response = tool_result.response
+            current = tool_result.history
+            tool_records.extend(tool_result.records)
+            llm_calls.extend(tool_result.llm_calls)
+
+            if tool_result.requires_confirmation:
+                pending_action = tool_result.pending_action
+                status = "awaiting_confirmation"
                 
             if status != "awaiting_confirmation":
                 assistant_message = response.text or ""
