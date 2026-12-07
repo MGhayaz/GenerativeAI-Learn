@@ -28,6 +28,15 @@ class TurnMetrics:
     actual_first_prompt_tokens: int | None
     prediction_error_pct: float | None
 
+@dataclass
+class TurnExecutionResult:
+    history: list[types.Content]
+    tool_records: list[ToolCallRecord]
+    llm_calls: list[LLMCallRecord]
+    status: str
+    assistant_message: str | None
+    pending_action: PendingAction | None
+    failure_reason: str | None
 
 def _calculate_turn_metrics(
     llm_calls: list[LLMCallRecord],
@@ -73,6 +82,69 @@ def _calculate_turn_metrics(
         footprint_source=footprint_source,
         actual_first_prompt_tokens=actual_first_prompt_tokens,
         prediction_error_pct=prediction_error_pct,
+    )
+
+def _process_model_turn(
+    current: list[types.Content],
+    context_contents: list[types.Content],
+    tool_records: list[ToolCallRecord],
+    llm_calls: list[LLMCallRecord],
+) -> TurnExecutionResult:
+    """Execute the initial LLM response and its tool loop for one turn."""
+    status = "success"
+    assistant_message: str | None = None
+    pending_action: PendingAction | None = None
+    failure_reason: str | None = None
+
+    try:
+        response, call = chat.generate_content(
+            history=context_contents + current,
+            iteration=1,
+        )
+        llm_calls.append(call)
+
+        tool_result = run_tool_loop(
+            response=response,
+            history=current,
+            context_contents=context_contents,
+        )
+
+        response = tool_result.response
+        current = tool_result.history
+        tool_records.extend(tool_result.records)
+        llm_calls.extend(tool_result.llm_calls)
+
+        if tool_result.requires_confirmation:
+            pending_action = tool_result.pending_action
+            status = "awaiting_confirmation"
+
+        if status != "awaiting_confirmation":
+            assistant_message = response.text or ""
+            current = history.append_assistant(
+                history=current,
+                response=response,
+            )
+
+            if any(record.status == "error" for record in tool_records):
+                status = "partial_failure"
+
+    except LLMError as exc:
+        status = "failed"
+        failure_reason = f"LLMError: {exc}"[:300]
+
+    except Exception as exc:
+        logger.exception("Unexpected failure in turn")
+        status = "failed"
+        failure_reason = f"{type(exc).__name__}: {exc}"[:300]
+
+    return TurnExecutionResult(
+        history=current,
+        tool_records=tool_records,
+        llm_calls=llm_calls,
+        status=status,
+        assistant_message=assistant_message,
+        pending_action=pending_action,
+        failure_reason=failure_reason,
     )
 
 def _context_params() -> ContextParams:
@@ -172,40 +244,20 @@ def run_conversation(resume: str | None = None) -> None:
             built.info.predicted_prompt_tokens,
             " [trimmed]" if built.info.trimmed_this_turn else "",
         )
-        try:
-            response, call = chat.generate_content(
-                history=built.contents + current,
-                iteration=1,
-            )
-            llm_calls.append(call)
+        execution = _process_model_turn(
+            current=current,
+            context_contents=built.contents,
+            tool_records=tool_records,
+            llm_calls=llm_calls,
+        )
 
-            tool_result = run_tool_loop(
-                response=response,
-                history=current,
-                context_contents=built.contents,
-            )
-
-            response = tool_result.response
-            current = tool_result.history
-            tool_records.extend(tool_result.records)
-            llm_calls.extend(tool_result.llm_calls)
-
-            if tool_result.requires_confirmation:
-                pending_action = tool_result.pending_action
-                status = "awaiting_confirmation"
-                
-            if status != "awaiting_confirmation":
-                assistant_message = response.text or ""
-                current = history.append_assistant(history=current, response=response)
-                if any(r.status == "error" for r in tool_records):
-                    status = "partial_failure"
-        except LLMError as exc:
-            status = "failed"
-            failure_reason = f"LLMError: {exc}"[:300]
-        except Exception as exc:
-            logger.exception("Unexpected failure in turn")
-            status = "failed"   
-            failure_reason = f"{type(exc).__name__}: {exc}"[:300]   
+        current = execution.history
+        tool_records = execution.tool_records
+        llm_calls = execution.llm_calls
+        status = execution.status
+        assistant_message = execution.assistant_message
+        pending_action = execution.pending_action
+        failure_reason = execution.failure_reason   
         if status == "awaiting_confirmation" and pending_action is not None:
             message = build_confirmation_message(pending_action, settings.working_directory)
             assistant_message = message.display
