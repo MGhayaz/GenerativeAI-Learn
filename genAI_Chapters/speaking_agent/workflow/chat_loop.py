@@ -5,15 +5,15 @@ import math
 from google.genai import types
 from core.config import settings
 from core.errors import LLMError
-from database.repository import latest_conversation_id, load_turns,save_turn
+from database.repository import latest_conversation_id, load_turns
 from llms import history, chat
 from llms.context import ConversationState , build_context, ContextParams,state_from_docs
 from llms.usage import compute_footprint, sum_usage
-from models.schemas import PendingAction , TurnRecord, ToolCallRecord,LLMCallRecord,UsageTotals
+from models.schemas import PendingAction,ToolCallRecord,LLMCallRecord,UsageTotals
 from speech import microphone, stt, tts, audio
 from workflow.action_confirmation import resolve_pending_action
 from dataclasses import dataclass
-
+from workflow.turn_persistence import commit_and_persist_turn
 from workflow.confirmation_message import build_confirmation_message
 from workflow.tool_loop import run_tool_loop
 
@@ -280,9 +280,8 @@ def run_conversation(resume: str | None = None) -> None:
             built.info.actual_first_prompt_tokens = metrics.actual_first_prompt_tokens
             built.info.prediction_error_pct = metrics.prediction_error_pct        
         # failed turn state mein kabhi nahi jaata, purana del hack ab zaroori nahi    
-        state.commit_turn(turn_index, turn_contents, footprint_tokens, status)
-        save_turn(
-            TurnRecord( # database is storing following values, mongodb, collection name "turns"
+        commit_and_persist_turn(
+            state=state,
             conversation_id=conversation_id,
             turn_index=turn_index,
             user_message=speech_result.text,
@@ -290,17 +289,13 @@ def run_conversation(resume: str | None = None) -> None:
             assistant_message=assistant_message,
             status=status,
             model=settings.model_name,
-            llm_contents=[
-                c.model_dump(mode="json", exclude_none=True)
-                for c in turn_contents
-            ],
+            turn_contents=turn_contents,
             llm_calls=llm_calls,
             usage_totals=usage_totals,
             footprint_tokens=footprint_tokens,
             footprint_source=footprint_source,
             failure_reason=failure_reason,
             context=built.info,
-            )
         )
 
         if status =="failed": 
