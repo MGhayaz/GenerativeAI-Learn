@@ -7,6 +7,7 @@ from models.schemas import PendingAction, ToolCallRecord
 from tools.executor import execute_pending_action
 from tools.limiter import cap_text
 from workflow.confirmation import is_confirmation, is_rejection
+from workflow.tool_records import build_tool_call_record
 
 
 @dataclass(frozen=True)
@@ -27,15 +28,11 @@ def resolve_pending_action(
 
         raw_output = result.result or result.error or ""
 
-        tool_record = ToolCallRecord(
+        tool_record = build_tool_call_record(
             tool_name=pending_action.tool_name,
             arguments=pending_action.arguments,
-            status="success" if result.success else "error",
-            result=(result.result or "")[:2000] or None,
-            error=(result.error or "")[:2000] or None,
+            result=result,
             latency_ms=latency_ms,
-            output_chars=len(raw_output),
-            truncated=len(raw_output) > settings.max_tool_output_chars,
         )
 
         output_text = cap_text(

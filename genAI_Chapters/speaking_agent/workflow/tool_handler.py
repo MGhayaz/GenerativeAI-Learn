@@ -1,36 +1,15 @@
 import time
 from google.genai import types
 
+from workflow.tool_records import build_tool_call_record
 from core.config import settings
 from llms import history as his
-from llms import chat
 from tools.executor import execute_tool_call
-from models.schemas import ToolExecutionSummary,ToolCallRecord,ToolResult
+from models.schemas import ToolExecutionSummary,ToolResult
 from tools.limiter import cap_text
 
 # NOTE MOST_COMPLEX_THING IN PROJECT ,READ ALL TO UNDERSTAND
 
-def build_tool_call_record(
-    tool_call: types.FunctionCall,
-    result: ToolResult,
-    latency_ms: int,
-) -> ToolCallRecord:
-    raw_output = result.result or result.error or ""
-
-    return ToolCallRecord(
-        tool_name=tool_call.name,
-        arguments=dict(tool_call.args or {}),
-        status=(
-            "awaiting_confirmation" if result.requires_confirmation
-            else "success" if result.success
-            else "error"
-        ),
-        result=(result.result or "")[:2000] or None,
-        error=(result.error or "")[:2000] or None,
-        latency_ms=latency_ms,
-        output_chars=len(raw_output),
-        truncated=len(raw_output) > settings.max_tool_output_chars,
-    )
 def handle_tool_calls(
     response,
     history,
@@ -55,7 +34,8 @@ def handle_tool_calls(
             summary.pending_action = result.pending_action # tool name to tool name and argument to argument pass
         summary.records.append(
             build_tool_call_record(
-                tool_call=tool_call,
+                tool_name=tool_call.name,
+                arguments=tool_call.args or {},
                 result=result,
                 latency_ms=latency_ms,
             )
@@ -96,3 +76,26 @@ def build_tool_response_part(
         name=function_name,
         response=response,
     )
+
+# the above function is now made to be more generic and not depend on the tool_call object directly, instead it takes the tool name and arguments as parameters. This allows for more flexibility in how tool calls are handled and recorded. The function now builds a consistent record for an executed or pending tool call, capturing the necessary details such as tool name, arguments, status, result, error, latency, output characters, and whether the output was truncated.
+# def build_tool_call_record(
+#     tool_call: types.FunctionCall,
+#     result: ToolResult,
+#     latency_ms: int,
+# ) -> ToolCallRecord:
+#     raw_output = result.result or result.error or ""
+
+#     return ToolCallRecord(
+#         tool_name=tool_call.name,
+#         arguments=dict(tool_call.args or {}),
+#         status=(
+#             "awaiting_confirmation" if result.requires_confirmation
+#             else "success" if result.success
+#             else "error"
+#         ),
+#         result=(result.result or "")[:2000] or None,
+#         error=(result.error or "")[:2000] or None,
+#         latency_ms=latency_ms,
+#         output_chars=len(raw_output),
+#         truncated=len(raw_output) > settings.max_tool_output_chars,
+#     )

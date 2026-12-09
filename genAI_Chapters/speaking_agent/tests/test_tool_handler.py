@@ -4,8 +4,7 @@ import pytest
 
 from core.config import settings
 from models.schemas import ToolResult
-from workflow.tool_handler import build_tool_call_record
-
+from workflow.tool_records import build_tool_call_record
 
 @pytest.mark.parametrize(
     ("result", "expected_status"),
@@ -32,7 +31,8 @@ def test_build_tool_call_record_preserves_result_metadata(
     )
 
     record = build_tool_call_record(
-        tool_call=tool_call,
+        tool_name=tool_call.name,
+        arguments=tool_call.args,
         result=result,
         latency_ms=125,
     )
@@ -60,7 +60,8 @@ def test_build_tool_call_record_limits_stored_result_to_2000_chars() -> None:
     )
 
     record = build_tool_call_record(
-        tool_call=tool_call,
+        tool_name=tool_call.name,
+        arguments=tool_call.args,
         result=ToolResult(success=True, result=output),
         latency_ms=50,
     )
