@@ -1,8 +1,32 @@
 from google.genai import types
-from pydantic import ValidationError
 
 from models.schemas import ToolResult, PendingAction
 from tools import policy, registry
+
+from typing import Any
+
+from pydantic import BaseModel, ValidationError
+
+
+def _validate_tool_arguments(
+    schema: type[BaseModel],
+    raw_arguments: dict[str, Any] | None,
+) -> dict[str, Any] | ToolResult:
+    """Validate raw tool arguments and return normalized data or an error."""
+    try:
+        # yahan response schema me tool_call me ek args rehta jo llm fill karke diya apne ku, woh apni query based rehta, 
+                # like tool_call.args for weather function would be "hyderabad", if we ask about hyd weather to llm
+        validated = schema.model_validate( #schema ek pydantic rule hai, jispe model validate tool_args qualify hota ya nahi [tool_args llm banake diya] 
+            
+            raw_arguments or {} # tool_call.arg nahi chala toh {} do, taki atleast incorrect format error niyana
+            )
+    except ValidationError as exc:
+        return ToolResult(
+            success=False,
+            error=f"Invalid tool arguments: {exc}", # shortterm context maintaince for llm taki unne recent activities ke bareme malumat rakhe
+        )
+
+    return validated.model_dump()
 
 
 def execute_tool_call(tool_call) -> ToolResult:
@@ -16,21 +40,15 @@ def execute_tool_call(tool_call) -> ToolResult:
             error=f"Unknown tool: {function_name}", # shortterm context maintaince for llm taki unne recent activities ke bareme malumat rakhe
         )
 
-    schema = tool_definition.schemas # apne tool_map ke ander decided function ke properties ku bahar nikale
     function = tool_definition.function
 
-    try:
-        # yahan response schema me tool_call me ek args rehta jo llm fill karke diya apne ku, woh apni query based rehta, 
-                # like tool_call.args for weather function would be "hyderabad", if we ask about hyd weather to llm
-        arguments = schema.model_validate( #schema ek pydantic rule hai, jispe model validate tool_args qualify hota ya nahi [tool_args llm banake diya] 
-            tool_call.args or {} # tool_call.arg nahi chala toh {} do, taki atleast incorrect format error niyana
-        )
-    except ValidationError as e:
-        return ToolResult(
-            success=False,
-            error=f"Invalid tool arguments: {e}", # shortterm context maintaince for llm taki unne recent activities ke bareme malumat rakhe
-        )
-    argument_data = arguments.model_dump()
+    argument_data = _validate_tool_arguments(
+        schema=tool_definition.schemas,
+        raw_arguments=tool_call.args,
+    )
+
+    if isinstance(argument_data, ToolResult):
+        return argument_data
 
     if policy.requires_confirmation(
         tool_definition,
@@ -52,7 +70,7 @@ def execute_tool_call(tool_call) -> ToolResult:
 
     try: # Execute validated tool.
         result = function(
-            **arguments.model_dump()
+            **argument_data
         )
 
     except Exception as e:
