@@ -54,6 +54,45 @@ def _build_call_record(
         function_call_count=len(response.function_calls or []),
     )
 
+def _retry_or_raise(
+    exc: Exception,
+    attempt: int,
+    max_retries: int,
+) -> None:
+    """Apply the existing retry policy or raise a normalized LLM error."""
+    status_code = getattr(exc, "status_code", None) or getattr(exc, "code", None)
+
+    if status_code not in RETRYABLE_STATUS_CODES:
+        logger.exception(
+            "Non-retryable Gemini server error: %s",
+            status_code,
+        )
+        raise LLMError("Gemini server request failed.") from exc
+
+    if attempt >= max_retries:
+        logger.error(
+            "Gemini request failed after %s retries. Status: %s",
+            max_retries,
+            status_code,
+            exc_info=True,
+        )
+        raise LLMError("Gemini service is temporarily unavailable.") from exc
+
+    delay = min(
+        settings.llm_retry_base_delay * (2 ** attempt),
+        settings.llm_retry_max_delay,
+    )
+    delay += random.uniform(0, 0.5) # Add jitter to prevent synchronized retries.
+
+    logger.warning( # purpose : agar Gemini API key limit exceed ho jaye toh retry karein, aur retry ke time pe log karein
+        "Gemini returned %s. Retry %s/%s in %.2f seconds.",
+        status_code,
+        attempt + 1,
+        max_retries,
+        delay,
+    )
+    time.sleep(delay)
+
 def _generate_llm_response(history: Any,iteration: int,) -> tuple[Any, LLMCallRecord]: # Purpose : Generate a response from the LLM, handling retries and logging usage information.
     max_retries = settings.llm_max_retries
     started = time.perf_counter()
@@ -71,38 +110,12 @@ def _generate_llm_response(history: Any,iteration: int,) -> tuple[Any, LLMCallRe
                 ),
             )
 
-        except (ServerError,ClientError) as exc:
-            status_code = getattr(exc, "status_code", None) or getattr(exc, "code", None)
-
-            if status_code not in RETRYABLE_STATUS_CODES:
-                logger.exception("Non-retryable Gemini server error: %s",status_code,
-                )
-                raise LLMError("Gemini server request failed.") from exc
-
-            if attempt >= max_retries:
-                logger.error("Gemini request failed after %s retries. Status: %s",
-                    max_retries,
-                    status_code,
-                    exc_info=True,
-                )
-                raise LLMError("Gemini service is temporarily unavailable.") from exc
-
-            delay = min(
-                settings.llm_retry_base_delay * (2 ** attempt),
-                settings.llm_retry_max_delay,
+        except (ServerError, ClientError) as exc:
+            _retry_or_raise(
+                exc=exc,
+                attempt=attempt,
+                max_retries=max_retries,
             )
-
-            # Add jitter to prevent synchronized retries.
-            delay += random.uniform(0, 0.5)
-
-            logger.warning( # purpose : agar Gemini API key limit exceed ho jaye toh retry karein, aur retry ke time pe log karein
-                "Gemini returned %s. Retry %s/%s in %.2f seconds.",
-                status_code,
-                attempt + 1,
-                max_retries,
-                delay,
-            )
-            time.sleep(delay)
 
         except Exception as exc:
             logger.exception("Unexpected Gemini API error")
