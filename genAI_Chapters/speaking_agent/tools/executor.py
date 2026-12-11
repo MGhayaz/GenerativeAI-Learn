@@ -1,9 +1,7 @@
-from google.genai import types
-
 from models.schemas import ToolResult, PendingAction
 from tools import policy, registry
 
-from typing import Any
+from typing import Any,Callable
 
 from pydantic import BaseModel, ValidationError
 
@@ -28,6 +26,28 @@ def _validate_tool_arguments(
 
     return validated.model_dump()
 
+
+def _run_tool_function(
+    function: Callable[..., Any],
+    arguments: dict[str, Any],
+) -> ToolResult:
+    """Execute a tool function and normalize its result."""
+    try:
+        result = function(**arguments)
+
+    except Exception as exc:
+        return ToolResult(
+            success=False,
+            error=f"Tool execution failed: {exc}",
+        )
+
+    if isinstance(result, ToolResult):
+        return result
+
+    return ToolResult(
+        success=True,
+        result=str(result),
+    )
 
 def execute_tool_call(tool_call) -> ToolResult:
     function_name = tool_call.name # gemini jo tool function demand kara, woh name nikale bahar
@@ -68,24 +88,10 @@ def execute_tool_call(tool_call) -> ToolResult:
         )
         # else direct nikaljara result banane function ki taraf    
 
-    try: # Execute validated tool.
-        result = function(
-            **argument_data
-        )
-
-    except Exception as e:
-        return ToolResult(
-            success=False,
-            error=f"Tool execution failed: {e}",
-        )
-
-    if isinstance(result, ToolResult):
-        return result
-
-    return ToolResult(
-        success=True,
-        result=str(result),
-    )
+    return _run_tool_function(
+    function=function,
+    arguments=argument_data,
+)
 def execute_pending_action(
     action: PendingAction,
 ) -> ToolResult:
