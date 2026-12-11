@@ -1,7 +1,7 @@
 from pathlib import Path
 
 from models.schemas import PendingAction
-from workflow.confirmation_message import build_confirmation_message, probe_target,_inspect_target
+from workflow.confirmation_message import build_confirmation_message, probe_target,_inspect_target,_describe_target
 
 
 def action(command: str) -> PendingAction:
@@ -137,3 +137,97 @@ def test_inspect_target_skips_probe_for_wildcard(tmp_path: Path) -> None:
 
     assert result is not None
     assert result.info is None
+
+
+def test_describe_target_for_wildcard(tmp_path: Path) -> None:
+    playground = make_playground(tmp_path)
+
+    inspection = _inspect_target(
+        command='Remove-Item "*.txt"',
+        target="*.txt",
+        working_dir=playground,
+    )
+
+    assert inspection is not None
+
+    result = _describe_target(
+        inspection=inspection,
+        targets=["*.txt"],
+        verb="delete",
+    )
+
+    assert result == (
+        "'*.txt'",
+        "items matching *.txt",
+        "",
+    )
+
+
+def test_describe_target_for_missing_path(tmp_path: Path) -> None:
+    playground = make_playground(tmp_path)
+
+    inspection = _inspect_target(
+        command='Remove-Item "ghost"',
+        target="ghost",
+        working_dir=playground,
+    )
+
+    assert inspection is not None
+
+    result = _describe_target(
+        inspection=inspection,
+        targets=["ghost"],
+        verb="delete",
+    )
+
+    assert result == (
+        "'ghost'",
+        "ghost",
+        "not found, nothing will change",
+    )
+
+
+def test_describe_target_for_folder(tmp_path: Path) -> None:
+    playground = make_playground(tmp_path)
+
+    inspection = _inspect_target(
+        command='Remove-Item "Instagram"',
+        target="Instagram",
+        working_dir=playground,
+    )
+
+    assert inspection is not None
+
+    result = _describe_target(
+        inspection=inspection,
+        targets=["Instagram"],
+        verb="delete",
+    )
+
+    assert result == (
+        "folder 'Instagram'",
+        "the Instagram folder",
+        "2 files, 1 folder, 10 B",
+    )
+
+
+def test_describe_target_includes_additional_targets(
+    tmp_path: Path,
+) -> None:
+    playground = make_playground(tmp_path)
+
+    inspection = _inspect_target(
+        command='Remove-Item "Instagram"',
+        target="Instagram",
+        working_dir=playground,
+    )
+
+    assert inspection is not None
+
+    result = _describe_target(
+        inspection=inspection,
+        targets=["Instagram", "other.txt"],
+        verb="delete",
+    )
+
+    assert result[0] == "folder 'Instagram' and 1 more"

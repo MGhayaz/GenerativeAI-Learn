@@ -138,6 +138,42 @@ def _inspect_target(
         info=info,
     )
 
+def _describe_target(
+    inspection: TargetInspection,
+    targets: list[str],
+    verb: str,
+) -> tuple[str, str, str]:
+    """Build display, spoken, and impact descriptions for a target."""
+    resolved = inspection.resolved_path
+    shown = inspection.shown_path
+    info = inspection.info
+
+    extra = len(targets) - 1
+    more = f" and {extra} more" if extra > 0 else ""
+
+    if info is None:
+        return (
+            f"'{shown}'{more}",
+            f"items matching {targets[0]}",
+            "",
+        )
+
+    if info.kind == "missing":
+        return (
+            f"'{shown}'{more}",
+            f"{resolved.name}",
+            "not found, nothing will change",
+        )
+
+    noun = "folder" if info.kind == "folder" else "file"
+    impact = _contents_text(info)
+
+    return (
+        f"{noun} '{shown}'{more}",
+        f"the {resolved.name} {noun}",
+        impact,
+    )
+
 def _fmt_size(size: int) -> str:
     value = float(size)
     for unit in ("B", "KB", "MB", "GB"):
@@ -199,19 +235,11 @@ def build_confirmation_message(action: PendingAction, working_dir: Path) -> Conf
     outside = inspection.outside_workspace
     info = inspection.info
 
-    extra = len(targets) - 1
-    more = f" and {extra} more" if extra > 0 else ""
-
-    # kya hoga (display + spoken ke liye alag phrasing)
-    if info is None:
-        what, what_spoken, impact = f"'{shown}'{more}", f"items matching {first}", ""
-    elif info.kind == "missing":
-        what, what_spoken, impact = f"'{shown}'{more}", f"{resolved.name}", "not found, nothing will change"
-    else:
-        noun = "folder" if info.kind == "folder" else "file"
-        impact = _contents_text(info)
-        what = f"{noun} '{shown}'{more}"
-        what_spoken = f"the {resolved.name} {noun}"
+    what, what_spoken, impact = _describe_target(
+        inspection=inspection,
+        targets=targets,
+        verb=verb,
+    )
 
     recursive = bool(flags & {"-recurse", "-r", "-rf", "-fr"})
     inside = " and everything inside it" if (info and info.kind == "folder" and verb == "delete" and (recursive or info.files or info.folders)) else ""
