@@ -147,6 +147,27 @@ def _process_model_turn(
         failure_reason=failure_reason,
     )
 
+def _speak_response(
+    final_content: str,
+    spoken_message: str | None,
+) -> None:
+    """Generate and play the assistant response audio."""
+    tts_result = tts.generate_tts(
+        final_content=spoken_message or final_content
+    ) # Terminal mein display print hoga (poori command, impact, warning), TTS spoken bolega, aur DB aur LLM history mein display jaata hai
+
+    if not tts_result.success:
+        print(f"TTS error: {tts_result.error}")
+        return
+
+    audio_file = audio.create_temp_wav(
+        pcm=tts_result.audio_data
+    )
+    try:
+        audio.play_audio(audio_file)
+    finally:
+        audio_file.unlink(missing_ok=True) # whether the temporary file is played or not, delete it
+
 def _context_params() -> ContextParams:
     # R: tool loop ke worst case ke liye jagah (max iterations x max output tokens)
     max_tool_output_tokens = math.ceil(
@@ -304,14 +325,8 @@ def run_conversation(resume: str | None = None) -> None:
         if not final_content:
             continue
         print("🗣️ LLM:", final_content)
-        tts_result = tts.generate_tts(final_content= spoken_message or final_content ) # Terminal mein display print hoga (poori command, impact, warning), TTS spoken bolega, aur DB aur LLM history mein display jaata hai
-        if not tts_result.success:
-            print(f"TTS error: {tts_result.error}")
-            continue
-
-        audio_file = audio.create_temp_wav(pcm=tts_result.audio_data)
-        try:
-            audio.play_audio(audio_file)
-        finally:
-            audio_file.unlink(missing_ok=True) # whether the temporary file is played or not, delete it
+        _speak_response(
+            final_content=final_content,
+            spoken_message=spoken_message,
+        )
            

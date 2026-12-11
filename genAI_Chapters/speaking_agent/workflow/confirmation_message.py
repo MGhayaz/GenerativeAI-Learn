@@ -230,8 +230,6 @@ def build_confirmation_message(action: PendingAction, working_dir: Path) -> Conf
     if inspection is None:
         return _generic(command)
 
-    resolved = inspection.resolved_path
-    shown = inspection.shown_path
     outside = inspection.outside_workspace
     info = inspection.info
 
