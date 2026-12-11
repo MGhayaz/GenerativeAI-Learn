@@ -5,10 +5,32 @@ from workflow.tool_records import build_tool_call_record
 from core.config import settings
 from llms import history as his
 from tools.executor import execute_tool_call
-from models.schemas import ToolExecutionSummary,ToolResult
+from models.schemas import ToolExecutionSummary,ToolResult,ToolCallRecord
 from tools.limiter import cap_text
 
 # NOTE MOST_COMPLEX_THING IN PROJECT ,READ ALL TO UNDERSTAND
+
+def _process_single_tool_call(
+    tool_call: types.FunctionCall,
+) -> tuple[ToolResult, ToolCallRecord, types.Part]:
+    """Execute one tool call and build its record and response part."""
+    started = time.perf_counter()
+    result = execute_tool_call(tool_call)
+    latency_ms = int((time.perf_counter() - started) * 1000)
+
+    record = build_tool_call_record(
+        tool_name=tool_call.name,
+        arguments=tool_call.args or {},
+        result=result,
+        latency_ms=latency_ms,
+    )
+
+    response_part = build_tool_response_part(
+        function_name=tool_call.name,
+        result=result,
+    )
+
+    return result, record, response_part
 
 def handle_tool_calls(
     response,
@@ -25,27 +47,15 @@ def handle_tool_calls(
     summary = ToolExecutionSummary()
 
     for tool_call in response.function_calls:
-        started = time.perf_counter()
-        result = execute_tool_call(tool_call)
-        latency_ms = int((time.perf_counter() - started) * 1000)
+        result, record, response_part = _process_single_tool_call(
+            tool_call
+        )
 
         if result.requires_confirmation:
             summary.requires_confirmation = True
             summary.pending_action = result.pending_action # tool name to tool name and argument to argument pass
-        summary.records.append(
-            build_tool_call_record(
-                tool_name=tool_call.name,
-                arguments=tool_call.args or {},
-                result=result,
-                latency_ms=latency_ms,
-            )
-        )    
-        tool_response_parts.append(
-            build_tool_response_part(
-                function_name=tool_call.name,
-                result=result,
-            )
-        )
+        summary.records.append(record)    
+        tool_response_parts.append(response_part)
 
     history = his.append_tool(
         history=history,
