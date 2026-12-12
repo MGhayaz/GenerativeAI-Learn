@@ -151,6 +151,23 @@ def report_signatures(stored: list[dict], rebuilt: list[types.Content]) -> None:
         else:
             print("  -> decode NAHI hua (galat)")
 
+def _report_roundtrip_comparison(
+    stored: list[dict],
+    rebuilt: list[types.Content],
+) -> bool:
+    dumped = [
+        content.model_dump(mode="json", exclude_none=True)
+        for content in rebuilt
+    ]
+    equal = dumped == stored
+
+    print(f"  {'PASS' if equal else 'FAIL'} round trip equal")
+
+    if not equal:
+        print_first_difference(stored, dumped)
+
+    report_signatures(stored, rebuilt)
+    return equal
 
 def check_roundtrip(name: str, rebuild, stored: list[dict]):
     # Purpose: MongoDB se fetched llm_contents ko Gemini SDK ke Python objects mein convert karke wapas JSON mein convert karna, aur check karna ki round-trip conversion sahi hai ya nahi.
@@ -161,12 +178,10 @@ def check_roundtrip(name: str, rebuild, stored: list[dict]):
         print(f"  FAIL rebuild: {type(exc).__name__}: {exc}")
         return None
 
-    dumped = [c.model_dump(mode="json", exclude_none=True) for c in rebuilt]
-    equal = dumped == stored
-    print(f"  {'PASS' if equal else 'FAIL'} round trip equal")
-    if not equal:
-        print_first_difference(stored, dumped)
-    report_signatures(stored, rebuilt)
+    equal = _report_roundtrip_comparison(
+        stored=stored,
+        rebuilt=rebuilt,
+    )
     return rebuilt if equal else None
 
 
