@@ -10,11 +10,20 @@ from llms.client import get_client_with_index
 from llms.usage import estimate_content_tokens, extract_usage
 from models.schemas import LLMCallRecord, UsageSnapshot
 from prompts.system import SYSTEM_PROMPT
+import httpx 
 from tools.schema_builder import build_gemini_tools
 
 logger = logging.getLogger(__name__)
-RETRYABLE_STATUS_CODES = {429, 500, 502, 503, 504}
+# RETRYABLE_STATUS_CODES = {429, 500, 502, 503, 504}
 TOOLS = build_gemini_tools()
+def _status_of(exc: Exception) -> int | None:
+    return getattr(exc, "status_code", None) or getattr(exc, "code", None)
+
+
+def _is_bad_key(exc: Exception) -> bool:
+    status = _status_of(exc)
+    rejected = status in (401, 403) or (status == 400 and "API key" in str(exc))
+    return rejected and len(settings.gemini_keys) > 1
 
 
 def _estimate_response_tokens(response: Any) -> int:
@@ -60,13 +69,12 @@ def _retry_or_raise(
     max_retries: int,
 ) -> None:
     """Apply the existing retry policy or raise a normalized LLM error."""
-    status_code = getattr(exc, "status_code", None) or getattr(exc, "code", None)
+    status_code = _status_of(exc)
 
-    if status_code not in RETRYABLE_STATUS_CODES:
-        logger.exception(
-            "Non-retryable Gemini server error: %s",
-            status_code,
-        )
+    if isinstance(exc, httpx.TransportError):  # timeout ya network
+        max_retries = min(max_retries, settings.llm_max_transport_retries)
+    elif status_code not in settings.retryable_status_codes and not _is_bad_key(exc):
+        logger.exception("Non-retryable Gemini error: %s", status_code)
         raise LLMError("Gemini server request failed.") from exc
 
     if attempt >= max_retries:
@@ -110,7 +118,7 @@ def _generate_llm_response(history: Any,iteration: int,) -> tuple[Any, LLMCallRe
                 ),
             )
 
-        except (ServerError, ClientError) as exc:
+        except (ServerError, ClientError,httpx.TransportError) as exc:
             _retry_or_raise(
                 exc=exc,
                 attempt=attempt,

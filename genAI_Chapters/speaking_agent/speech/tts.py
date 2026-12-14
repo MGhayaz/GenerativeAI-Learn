@@ -24,23 +24,22 @@ def _decode_tts_audio(interaction: Any) -> TTSResult:
     )
 
 
-def generate_tts(final_content : str)-> TTSResult:
-    try:
-        
-        print("creating audio through ai response")
-        interaction = get_client().interactions.create(
-            model=settings.tts_model,
-            input=f"Speak like a Russian woman speaking English: {final_content}", # defining style and input in input feild as google specifies
-            response_format={"type": "audio"}, # response type declare
-            generation_config={
-            "speech_config": [{"voice": settings.voice_name}]
-            } # speaker type 
-        )
-        print("ai audio created")
-        return _decode_tts_audio(interaction)
+def generate_tts(final_content: str) -> TTSResult:
+    error: Exception | None = None
 
-    except Exception as exc:
-        return TTSResult(
-            success=False,
-            error=f"TTS generation failed: {exc}",
-        )   
+    for _ in range(len(settings.gemini_keys)):
+        try:
+            interaction = get_client().interactions.create(
+                model=settings.tts_model,
+                input=f"Speak like a Russian woman speaking English: {final_content}",
+                response_format={"type": "audio"},
+                generation_config={"speech_config": [{"voice": settings.voice_name}]},
+            )
+            return _decode_tts_audio(interaction)
+        except Exception as exc:
+            error = exc
+            status = getattr(exc, "status_code", None)
+            if status not in settings.retryable_status_codes | {401, 403}:
+                break  # timeout ya bad request: user ko wait mat karao
+
+    return TTSResult(success=False, error=f"TTS generation failed: {error}")

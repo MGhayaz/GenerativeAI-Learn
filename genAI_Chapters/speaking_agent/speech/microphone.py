@@ -1,5 +1,6 @@
 import speech_recognition  as sr
 from core.errors import SpeechError
+from core.config import settings
 import logging
 logger = logging.getLogger(__name__)
 recognizer = sr.Recognizer()
@@ -7,7 +8,9 @@ def record_audio()-> sr.AudioData:
     try:
         with sr.Microphone() as mic : # mic file is open
             print("[🎙️]Speak")
-            audio = recognizer.listen(mic) # actual record jahan mic open hai
+            audio = recognizer.listen(
+                mic,
+                phrase_time_limit=settings.max_phrase_seconds) # actual record jahan mic open hai
             print("Processing...")
             return audio # this try has to be handled with exception 
         # because this type of error comes under Infrastructure Breakdown categorym here if we kept pydantic,

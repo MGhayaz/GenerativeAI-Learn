@@ -34,6 +34,12 @@ class Settings(BaseSettings):
             "band hojao",
             "bye",
     }
+    gemini_api_version: str = "v1beta"
+    gemini_timeout_ms: int = Field(default=60_000, ge=10_000)
+    llm_max_transport_retries: int = Field(default=1, ge=0)
+    retryable_status_codes: frozenset[int] = frozenset({429, 500, 502, 503, 504})
+    mongodb_timeout_ms: int = Field(default=5_000, ge=1_000)
+    max_phrase_seconds: int = Field(default=60, ge=5)
 
     llm_max_retries: int = 3
     llm_retry_base_delay: float = 1.0

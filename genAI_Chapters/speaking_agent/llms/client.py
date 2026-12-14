@@ -1,6 +1,7 @@
 from threading import Lock  
 from google import genai 
 from core.config import settings 
+from google.genai import types
 
 _index = 0  # Tracks which Gemini API key should be used next.
 _lock = Lock()  # Creates a mutex to prevent multiple threads from modifying shared state simultaneously.
@@ -16,7 +17,14 @@ def get_client_with_index() -> tuple[genai.Client, int]:
         client = _clients.get(key)  # Checks whether a client for this API key already exists.
 
         if client is None:  # Checks whether the client has not been initialized yet.
-            client = genai.Client(api_key=key)  # Creates a new Gemini client using the selected API key.
+            client = genai.Client(
+                api_key=key,
+                http_options=types.HttpOptions(
+                timeout=settings.gemini_timeout_ms,
+                retry_options=types.HttpRetryOptions(attempts=1),
+                api_version=settings.gemini_api_version,  # retry hamara code karta hai
+            ),
+                )  # Creates a new Gemini client using the selected API key.
             _clients[key] = client  # Caches the client so it can be reused in future requests.
 
         _index = (index + 1) % len(settings.gemini_keys)  # Advances to the next API key, wrapping around to the first key.
