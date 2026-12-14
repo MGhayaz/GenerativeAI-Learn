@@ -58,11 +58,12 @@ def run_turn(monkeypatch, response=None, tool_result=None):
             requires_confirmation=False,
         )
 
-    monkeypatch.setattr(
-        chat_loop,
-        "run_tool_loop",
-        lambda **kwargs: tool_result,
-    )
+    def fake_loop(**kwargs):
+        kwargs["tool_records"].extend(tool_result.records)
+        kwargs["llm_calls"].extend(tool_result.llm_calls)
+        return tool_result
+
+    monkeypatch.setattr(chat_loop, "run_tool_loop", fake_loop)
 
     monkeypatch.setattr(
         chat_loop.history,

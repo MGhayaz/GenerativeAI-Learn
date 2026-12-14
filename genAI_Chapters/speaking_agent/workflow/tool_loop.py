@@ -30,10 +30,12 @@ def run_tool_loop(
     response: Any,
     history: list[types.Content],
     context_contents: list[types.Content],
+    tool_records: list[ToolCallRecord] | None = None,
+    llm_calls: list[LLMCallRecord] | None = None,
 ) -> ToolLoopResult:
-    """Process tool calls and follow-up LLM responses for one turn."""
-    records: list[ToolCallRecord] = []
-    llm_calls: list[LLMCallRecord] = []
+    """Process tool calls. Caller ki lists mein append hota hai, taaki exception pe data na khoye."""
+    records = tool_records if tool_records is not None else []
+    calls = llm_calls if llm_calls is not None else []
     tool_iterations = 0
 
     while response.function_calls:
@@ -54,7 +56,7 @@ def run_tool_loop(
                 response=response,
                 history=history,
                 records=records,
-                llm_calls=llm_calls,
+                llm_calls=calls,
                 pending_action=tool_summary.pending_action,
                 requires_confirmation=True,
             )
@@ -63,11 +65,11 @@ def run_tool_loop(
             history=context_contents + history,
             iteration=tool_iterations + 1,
         )
-        llm_calls.append(call)
+        calls.append(call)
 
     return ToolLoopResult(
         response=response,
         history=history,
         records=records,
-        llm_calls=llm_calls,
+        llm_calls=calls,
     )

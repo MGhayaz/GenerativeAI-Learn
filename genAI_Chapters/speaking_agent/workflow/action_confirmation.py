@@ -49,7 +49,6 @@ def _execute_confirmed_action(
         model_input=model_input,
         tool_record=tool_record,
     )
-
 def resolve_pending_action(
     pending_action: PendingAction,
     user_text: str,

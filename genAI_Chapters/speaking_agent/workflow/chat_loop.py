@@ -12,11 +12,15 @@ from llms.usage import compute_footprint, sum_usage
 from models.schemas import PendingAction,ToolCallRecord,LLMCallRecord,UsageTotals
 from speech import microphone, stt, tts, audio
 from workflow.action_confirmation import resolve_pending_action
-from dataclasses import dataclass
+from dataclasses import dataclass,replace
 from workflow.turn_persistence import commit_and_persist_turn
 from workflow.confirmation_message import build_confirmation_message
 from workflow.tool_loop import run_tool_loop
 
+EXECUTED_BUT_NO_REPLY = (
+    "A tool was run, but I could not generate a reply. "
+    "Check the result before trying again."
+)
 logger = logging.getLogger(__name__)
 
 
@@ -38,12 +42,30 @@ class TurnExecutionResult:
     pending_action: PendingAction | None
     failure_reason: str | None
 
+def _has_unanswered_call(contents: list[types.Content]) -> bool:
+    last = contents[-1]
+    return last.role == "model" and any(p.function_call for p in last.parts or [])
+
+
+def _recover_executed_turn(execution: TurnExecutionResult) -> TurnExecutionResult:
+    """Failed turn mein tool chal chuka ho toh usko history mein retain karo."""
+    executed = any(r.status != "awaiting_confirmation" for r in execution.tool_records)
+    if execution.status != "failed" or not executed or _has_unanswered_call(execution.history):
+        return execution
+    return replace(
+        execution,
+        history=history.append_model_text(execution.history, EXECUTED_BUT_NO_REPLY),
+        status="partial_failure",
+        assistant_message=EXECUTED_BUT_NO_REPLY,
+    )
+
 def _calculate_turn_metrics(
     llm_calls: list[LLMCallRecord],
     status: str,
     user_text: str,
     turn_contents: list[types.Content],
     predicted_prompt_tokens: int,
+    has_unsent_tail : bool = False
 ) -> TurnMetrics:
     """Calculate usage, token footprint, and prompt prediction metrics."""
     usage_totals = sum_usage(llm_calls) if llm_calls else None
@@ -54,7 +76,7 @@ def _calculate_turn_metrics(
     if status != "failed" and llm_calls: # Agar turn failed hai toh footprint ka calculation nahi karna, kyuki agar LLM call fail hua toh uska usage bhi nahi milega, aur agar koi LLM call nahi hua toh footprint ka calculation bhi karke bekar
             # awaiting turn mein gate ka function_response + hamara message
             # kisi LLM call ko nahi gaye, wo E_tail hai
-        tail = turn_contents[-2:] if status == "awaiting_confirmation" else []
+        tail = turn_contents[-2:] if status == "awaiting_confirmation" or has_unsent_tail else []
 
         footprint_tokens, footprint_source = compute_footprint(
             calls=llm_calls,
@@ -106,13 +128,15 @@ def _process_model_turn(
         tool_result = run_tool_loop(
             response=response,
             history=current,
+            tool_records=tool_records,
+            llm_calls=llm_calls,
             context_contents=context_contents,
         )
 
         response = tool_result.response
         current = tool_result.history
-        tool_records.extend(tool_result.records)
-        llm_calls.extend(tool_result.llm_calls)
+        # tool_records.extend(tool_result.records)
+        # llm_calls.extend(tool_result.llm_calls)
 
         if tool_result.requires_confirmation:
             pending_action = tool_result.pending_action
@@ -271,6 +295,9 @@ def run_conversation(resume: str | None = None) -> None:
             tool_records=tool_records,
             llm_calls=llm_calls,
         )
+        recovered = _recover_executed_turn(execution)
+        has_unsent_tail = recovered is not execution
+        execution = recovered
 
         current = execution.history
         tool_records = execution.tool_records
@@ -291,6 +318,7 @@ def run_conversation(resume: str | None = None) -> None:
             user_text=model_input,
             turn_contents=turn_contents,
             predicted_prompt_tokens=built.info.predicted_prompt_tokens,
+            has_unsent_tail=has_unsent_tail
         )
 
         usage_totals = metrics.usage_totals
