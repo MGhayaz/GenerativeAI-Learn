@@ -145,6 +145,10 @@ def _generate_llm_response(history: Any,iteration: int,) -> tuple[Any, LLMCallRe
                     attempts=attempt + 1,
                     key_index=key_index,
                 )
+            candidates = response.candidates or []
+            content = candidates[0].content if candidates else None
+            if content is None or not content.parts: # purpose : Agar Gemini response me content nahi hai ya parts empty hai toh error raise karo ki empty hai , for both : normal calls and followup calls
+                raise LLMError(f"Empty Gemini response (finish_reason={record.finish_reason})")    
             return response, record
     raise LLMError("Gemini request failed.")
 # Jo naya hai: latency_ms retries ka wait milake total wall time hai, attempts retry count, key_index us attempt ka jo successful hua, aur status_code ke liye getattr fallback (SDK version ke hisaab se attribute ka naam alag ho sakta hai).

@@ -32,6 +32,6 @@ def calibrate_microphone(duration: float = 1.0,) -> None:
             #logger.info("[🎙️] Microphone calibrated.")
 
     except OSError as e:
-        raise RuntimeError(
+        raise SpeechError(
             f"Microphone calibration failed: {e}"
         ) from e

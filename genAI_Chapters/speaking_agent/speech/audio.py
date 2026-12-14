@@ -1,7 +1,7 @@
 import wave 
 from pathlib import Path
 import tempfile
-import subprocess
+import winsound # replaced with [subprocess ]powershell command for better compatibility and path safety
 from core.errors import AudioError
 def write_wav(
     filename: Path,
@@ -37,21 +37,7 @@ def create_temp_wav(pcm: bytes) -> Path:
         pcm=pcm,
     )
 def play_audio(filename: Path) -> None: 
-    audio_file = filename.resolve()
-   
     try:
-        subprocess.run(
-            [
-                "powershell",
-                "-Command",
-                f"(New-Object Media.SoundPlayer '{audio_file}').PlaySync()"
-            ],
-            check=True,
-            capture_output=True,
-            text=True,
-        )
-
-    except subprocess.CalledProcessError as e:
-        raise AudioError(
-            f"Audio playback failed:\n{e.stderr}"
-        ) from e
+        winsound.PlaySound(str(filename.resolve()), winsound.SND_FILENAME | winsound.SND_NODEFAULT)
+    except RuntimeError as e:
+        raise AudioError(f"Audio playback failed: {e}") from e

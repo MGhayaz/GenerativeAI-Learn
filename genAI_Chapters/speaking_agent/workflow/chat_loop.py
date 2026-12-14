@@ -4,7 +4,7 @@ import logging
 import math
 from google.genai import types
 from core.config import settings
-from core.errors import LLMError
+from core.errors import LLMError,AudioError,SpeechError
 from database.repository import latest_conversation_id, load_turns
 from llms import history, chat
 from llms.context import ConversationState , build_context, ContextParams,state_from_docs
@@ -17,6 +17,7 @@ from workflow.turn_persistence import commit_and_persist_turn
 from workflow.confirmation_message import build_confirmation_message
 from workflow.tool_loop import run_tool_loop
 
+FAILED_REPLY = "Sorry, I could not process that. Please try again."
 EXECUTED_BUT_NO_REPLY = (
     "A tool was run, but I could not generate a reply. "
     "Check the result before trying again."
@@ -183,14 +184,16 @@ def _speak_response(
     if not tts_result.success:
         print(f"TTS error: {tts_result.error}")
         return
-
-    audio_file = audio.create_temp_wav(
-        pcm=tts_result.audio_data
-    )
     try:
-        audio.play_audio(audio_file)
-    finally:
-        audio_file.unlink(missing_ok=True) # whether the temporary file is played or not, delete it
+        audio_file = audio.create_temp_wav(
+            pcm=tts_result.audio_data
+        )
+        try:
+            audio.play_audio(audio_file)
+        finally:
+            audio_file.unlink(missing_ok=True) # whether the temporary file is played or not, delete it
+    except AudioError as exc:
+        logger.warning("Audio playback failed: %s", exc)    
 
 def _context_params() -> ContextParams:
     # R: tool loop ke worst case ke liye jagah (max iterations x max output tokens)
@@ -235,9 +238,17 @@ def run_conversation(resume: str | None = None) -> None:
     conversation_id = state.conversation_id
     params = _context_params()
     pending_action: PendingAction | None = None
-    microphone.calibrate_microphone()
+    try : 
+        microphone.calibrate_microphone()
+    except SpeechError as exc: 
+        print(exc)
+        return   
     while True:
-        user_audio = microphone.record_audio()
+        try:
+            user_audio = microphone.record_audio()
+        except SpeechError as exc:
+            print(exc)
+            break    
         speech_result = stt.speech_to_text(audio=user_audio)
 
         if not speech_result.success:# AGAR USER QUERY EMPTY HAI YA KOI ISSUE/FAULTY HAI TOH PHIRSE ITERATION KARAO
@@ -347,7 +358,9 @@ def run_conversation(resume: str | None = None) -> None:
             context=built.info,
         )
 
-        if status =="failed": 
+        if status =="failed":
+            print("🗣️ LLM:", FAILED_REPLY)
+            _speak_response(final_content=FAILED_REPLY, spoken_message=None) 
             continue                
         final_content = assistant_message or ""
         if not final_content:
