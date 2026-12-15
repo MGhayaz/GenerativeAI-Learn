@@ -54,4 +54,9 @@ def test_winsound_failure_becomes_audio_error(monkeypatch):
     monkeypatch.setattr(audio.winsound, "PlaySound", fail)
     with pytest.raises(AudioError):
         audio.play_audio(Path("x.wav"))
-        
+def test_unqueued_note_counts_extra_gated_calls():
+    from models.schemas import ToolCallRecord
+
+    record = ToolCallRecord(tool_name="t", arguments={}, status="awaiting_confirmation", latency_ms=1)
+    assert chat_loop._unqueued_note([record]) == ""
+    assert "1 more" in chat_loop._unqueued_note([record, record])        

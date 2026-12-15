@@ -107,7 +107,7 @@ def test_process_single_tool_call_builds_record_and_response(
     assert isinstance(response_part, types.Part)
 
 
-def test_handle_tool_calls_preserves_sequential_order_and_last_pending_action(
+def test_handle_tool_calls_preserves_sequential_order_and_first_pending_action(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     first_pending = PendingAction(
@@ -190,7 +190,8 @@ def test_handle_tool_calls_preserves_sequential_order_and_last_pending_action(
     ]
     assert len(appended_parts[0]) == 2
     assert summary.requires_confirmation is True
-    assert summary.pending_action == second_pending
+    assert summary.pending_action == first_pending
+    assert "Not queued" in appended_parts[0][1].function_response.response["error"]
     assert [record.tool_name for record in summary.records] == [
         "first",
         "second",

@@ -177,3 +177,16 @@ def test_tool_record_preserves_existing_metadata_limits(
     assert len(resolution.tool_record.result) == 2000
     assert resolution.tool_record.output_chars == 2500
     assert resolution.tool_record.truncated is True
+
+def test_long_command_is_previewed_in_model_input(monkeypatch) -> None:
+    command = "python -c " + "x" * 5000
+    monkeypatch.setattr(
+        action_confirmation,
+        "execute_pending_action",
+        lambda action: ToolResult(success=True, result="ok"),
+    )
+    resolution = action_confirmation.resolve_pending_action(
+        PendingAction(tool_name="execute_command", arguments={"command": command}), "yes"
+    )
+    assert len(resolution.model_input) < 600
+    assert resolution.tool_record.arguments["command"] == command

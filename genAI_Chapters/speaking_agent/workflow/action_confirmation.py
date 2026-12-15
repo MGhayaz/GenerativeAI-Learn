@@ -37,10 +37,14 @@ def _execute_confirmed_action(
         raw_output,
         settings.max_tool_output_chars,
     ).text
+    command_preview = cap_text(
+        str(pending_action.arguments.get("command", "")),
+        settings.command_preview_chars,
+    ).text
 
     model_input = (
         f"The user confirmed. The command "
-        f"`{pending_action.arguments.get('command')}` was executed. "
+        f"`{command_preview}` was executed. "
         f"success={result.success}. "
         f"Output: {output_text}"
     )

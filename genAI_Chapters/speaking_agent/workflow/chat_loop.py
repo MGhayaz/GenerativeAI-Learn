@@ -47,6 +47,11 @@ def _has_unanswered_call(contents: list[types.Content]) -> bool:
     last = contents[-1]
     return last.role == "model" and any(p.function_call for p in last.parts or [])
 
+def _unqueued_note(records: list[ToolCallRecord]) -> str:
+    extra = sum(r.status == "awaiting_confirmation" for r in records) - 1
+    if extra <= 0:
+        return ""
+    return f" {extra} more action(s) also need confirmation and were not queued. Ask again after this one."
 
 def _recover_executed_turn(execution: TurnExecutionResult) -> TurnExecutionResult:
     """Failed turn mein tool chal chuka ho toh usko history mein retain karo."""
@@ -319,8 +324,9 @@ def run_conversation(resume: str | None = None) -> None:
         failure_reason = execution.failure_reason   
         if status == "awaiting_confirmation" and pending_action is not None:
             message = build_confirmation_message(pending_action, settings.working_directory)
-            assistant_message = message.display
-            spoken_message = message.spoken
+            note = _unqueued_note(tool_records)
+            assistant_message = message.display + note
+            spoken_message = message.spoken + note
             current = history.append_model_text(current, assistant_message)    
         turn_contents = current
         metrics = _calculate_turn_metrics(

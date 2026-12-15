@@ -8,6 +8,8 @@ from tools.executor import execute_tool_call
 from models.schemas import ToolExecutionSummary,ToolResult,ToolCallRecord
 from tools.limiter import cap_text
 
+NOT_QUEUED = "Not queued: another action is already awaiting confirmation. Request it again later."
+
 # NOTE MOST_COMPLEX_THING IN PROJECT ,READ ALL TO UNDERSTAND
 
 def _process_single_tool_call(
@@ -50,10 +52,18 @@ def handle_tool_calls(
         result, record, response_part = _process_single_tool_call(
             tool_call
         )
+        # if result.requires_confirmation:
+        #     summary.requires_confirmation = True
+        #     summary.pending_action = result.pending_action # tool name to tool name and argument to argument pass
 
         if result.requires_confirmation:
-            summary.requires_confirmation = True
-            summary.pending_action = result.pending_action # tool name to tool name and argument to argument pass
+            if not summary.requires_confirmation:
+                summary.requires_confirmation = True
+                summary.pending_action = result.pending_action
+            else:
+                response_part = build_tool_response_part(
+                    tool_call.name, ToolResult(success=False, error=NOT_QUEUED)
+                )
         summary.records.append(record)    
         tool_response_parts.append(response_part)
 

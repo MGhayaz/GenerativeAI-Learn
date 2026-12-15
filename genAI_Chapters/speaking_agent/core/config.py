@@ -61,6 +61,7 @@ class Settings(BaseSettings):
         ge=1,
         le=600,
     )
+    command_preview_chars: int = Field(default=300, ge=50)
     max_tool_output_chars: int = Field(
     default=4000,
     ge=200,
