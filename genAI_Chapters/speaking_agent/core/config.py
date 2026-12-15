@@ -54,8 +54,8 @@ class Settings(BaseSettings):
         ge=1,
         le=20,
     )
-    # to update this below value, run scripts.llm-smoke to get new constant config values like prommpt tokens, fixed_overhead_default and update them in core.config else prediction error 0.7% se ~3% ho jayega in mongo db docs on each turn
-    fixed_overhead_default: int = 3963 # 3850 is old, changed on 26nov   # measured: system prompt + tool schemas (Phase 1) , Is value ko jab bhi system prompt ya tools badlo, dobara measure karna padega.
+    # to update this below value, run scripts.llm-smoke to get new constant config db schema values like prompt tokens, fixed_overhead_default and update them in core.config else prediction error 0.7% se ~3% ho jayega in mongo db docs on each turn
+    fixed_overhead_default: int = 3636 # 3963 is old ,changed on 16 dec # 3850 is old, changed on 26nov   # measured: system prompt + tool schemas (Phase 1) , Is value ko jab bhi system prompt ya tools badlo, dobara measure karna padega.
     command_timeout: int = Field(
         default=120,
         ge=1,
