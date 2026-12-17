@@ -17,3 +17,12 @@ def is_rejection(text: str) -> bool:
         "cancel",
         "stop",
     }        
+def is_repeat(text: str) -> bool:
+    return text.lower().strip().rstrip("?.!") in {
+        "repeat",
+        "can you repeat",
+        "repeat that",
+        "say that again",
+        "say again",
+        "what was that",
+    }

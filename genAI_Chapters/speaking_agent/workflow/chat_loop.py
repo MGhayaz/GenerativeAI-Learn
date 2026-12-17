@@ -16,6 +16,8 @@ from dataclasses import dataclass,replace
 from workflow.turn_persistence import commit_and_persist_turn
 from workflow.confirmation_message import build_confirmation_message
 from workflow.tool_loop import run_tool_loop
+from workflow.confirmation import is_repeat
+from workflow.resume import pending_from_docs
 
 FAILED_REPLY = "Sorry, I could not process that. Please try again."
 EXECUTED_BUT_NO_REPLY = (
@@ -200,6 +202,11 @@ def _speak_response(
     except AudioError as exc:
         logger.warning("Audio playback failed: %s", exc)    
 
+def _announce_pending(pending_action: PendingAction) -> None:
+    """Pending action ka gate message dobara bolo (fresh probe, LLM ke bina)."""
+    message = build_confirmation_message(pending_action, settings.working_directory)
+    print("🗣️ LLM:", message.display)
+    _speak_response(final_content=message.display, spoken_message=message.spoken)
 def _context_params() -> ContextParams:
     # R: tool loop ke worst case ke liye jagah (max iterations x max output tokens)
     max_tool_output_tokens = math.ceil(
@@ -225,8 +232,8 @@ def _context_params() -> ContextParams:
         chars_per_token=settings.chars_per_token,
     )
 
-def _init_state(resume: str | None) -> tuple[ConversationState, int]:
-    """(state, last_turn_index). Resume na ho ya fail ho toh naya conversation."""
+def _init_state(resume: str | None) -> tuple[ConversationState, int, PendingAction | None]:
+    """(state, last_turn_index, pending). Resume na ho ya fail ho toh naya conversation."""
     if resume:
         target = latest_conversation_id() if resume == "latest" else resume
         docs = load_turns(target) if target else []
@@ -234,20 +241,21 @@ def _init_state(resume: str | None) -> tuple[ConversationState, int]:
             state = state_from_docs(target, docs)
             last_index = max(d.get("turn_index", 0) for d in docs)
             print(f"Resumed {target}: {len(state.turns)} turns loaded, next turn {last_index + 1}.")
-            return state, last_index
+            return state, last_index, pending_from_docs(docs)
         print("Resume ke liye conversation nahi mili, naya conversation shuru.")
-    return ConversationState(conversation_id=f"conv_{uuid.uuid4().hex[:12]}"), 0
+    return ConversationState(conversation_id=f"conv_{uuid.uuid4().hex[:12]}"), 0, None
 
 def run_conversation(resume: str | None = None) -> None:
-    state, turn_index = _init_state(resume)
+    state, turn_index, pending_action = _init_state(resume)
     conversation_id = state.conversation_id
     params = _context_params()
-    pending_action: PendingAction | None = None
     try : 
         microphone.calibrate_microphone()
     except SpeechError as exc: 
         print(exc)
-        return   
+        return
+    if pending_action is not None:
+        _announce_pending(pending_action)   
     while True:
         try:
             user_audio = microphone.record_audio()
@@ -265,6 +273,9 @@ def run_conversation(resume: str | None = None) -> None:
         if speech_result.text.lower().strip() in settings.chat_closure_set:
             print("🗣️LLM: Good Bye Sir")
             break
+        if pending_action is not None and is_repeat(speech_result.text):
+            _announce_pending(pending_action)
+            continue
         # geninune turn ka start
         turn_index += 1
         current: list[types.Content] = []  # sirf is turn ke contents   
