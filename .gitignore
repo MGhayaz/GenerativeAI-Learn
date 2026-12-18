@@ -5,7 +5,7 @@ genAI_Projects/
 venv/
 env/
 .speak/
-
+.test-fs-spike/
 # Python cache
 __pycache__/
 *.py[cod]
