@@ -15,6 +15,13 @@ class PendingActionResolution:
     model_input: str
     tool_record: ToolCallRecord | None = None
 
+def _describe_action(pending_action: PendingAction) -> tuple[str, str]:
+    """(label, preview). File content kabhi model_input mein echo nahi hota."""
+    command = pending_action.arguments.get("command")
+    if command is not None:
+        return "command", cap_text(str(command), settings.command_preview_chars).text
+    subject = f"{pending_action.tool_name} {pending_action.arguments.get('path', '')}".strip()
+    return "action", cap_text(subject, settings.command_preview_chars).text
 
 def _execute_confirmed_action(
     pending_action: PendingAction,
@@ -37,14 +44,12 @@ def _execute_confirmed_action(
         raw_output,
         settings.max_tool_output_chars,
     ).text
-    command_preview = cap_text(
-        str(pending_action.arguments.get("command", "")),
-        settings.command_preview_chars,
-    ).text
+
+    label, preview = _describe_action(pending_action)
 
     model_input = (
-        f"The user confirmed. The command "
-        f"`{command_preview}` was executed. "
+        f"The user confirmed. The {label} "
+        f"`{preview}` was executed. "
         f"success={result.success}. "
         f"Output: {output_text}"
     )

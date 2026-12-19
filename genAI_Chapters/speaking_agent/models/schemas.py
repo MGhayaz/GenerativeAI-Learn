@@ -88,6 +88,7 @@ class ToolDefinition(BaseModel): # Represents the definition of a tool that can 
     schemas: type[BaseModel]
     description: str
     requires_confirmation : bool = False
+    confirm_when: Callable[[dict], bool] | None = None  # None + requires_confirmation = hamesha gated
     
 class WeatherArgs(BaseModel): # Represents the arguments required for a weather tool call, including the city for which the weather information is requested.
     city : str

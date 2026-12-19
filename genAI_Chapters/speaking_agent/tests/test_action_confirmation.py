@@ -190,3 +190,30 @@ def test_long_command_is_previewed_in_model_input(monkeypatch) -> None:
     )
     assert len(resolution.model_input) < 600
     assert resolution.tool_record.arguments["command"] == command
+
+def test_typed_action_is_described_by_tool_and_path(monkeypatch) -> None:
+    monkeypatch.setattr(
+        action_confirmation,
+        "execute_pending_action",
+        lambda action: ToolResult(success=True, result="Deleted /Nvidia."),
+    )
+    resolution = action_confirmation.resolve_pending_action(
+        PendingAction(tool_name="delete_path", arguments={"path": "/Nvidia"}), "yes"
+    )
+    assert resolution.model_input == (
+        "The user confirmed. The action `delete_path /Nvidia` was executed. "
+        "success=True. Output: Deleted /Nvidia."
+    )
+
+
+def test_write_content_is_never_echoed_to_the_model(monkeypatch) -> None:
+    monkeypatch.setattr(
+        action_confirmation,
+        "execute_pending_action",
+        lambda action: ToolResult(success=True, result="Wrote /a.txt (6000 chars)."),
+    )
+    resolution = action_confirmation.resolve_pending_action(
+        PendingAction(tool_name="write_file", arguments={"path": "/a.txt", "content": "SECRET" * 1000}),
+        "yes",
+    )
+    assert "SECRET" not in resolution.model_input    

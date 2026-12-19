@@ -43,6 +43,20 @@ def _format_entry(entry: dict) -> str:
     return f"[file] {entry['path']} ({entry['size']} bytes)"
 
 
+def file_exists(path: str) -> bool:
+    """True if `path` is an existing file (not a folder). Raises ValueError on bad paths."""
+    normalized = normalize_virtual_path(path)
+    parent = normalized.rsplit("/", 1)[0] or "/"
+    result = _backend().ls(parent)
+    if result.error or not result.entries:
+        return False
+    wanted = normalized.lower()  # Windows paths are case-insensitive
+    return any(
+        entry["path"].lower() == wanted and not entry["is_dir"]
+        for entry in result.entries
+    )
+
+
 @_guarded
 def list_files(path: str = "/") -> ToolResult:
     result = _backend().ls(normalize_virtual_path(path))

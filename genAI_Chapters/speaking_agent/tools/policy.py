@@ -1,4 +1,5 @@
 from models.schemas import ToolDefinition
+from tools.filesystem import file_exists
 DESTRUCTIVE_COMMAND_PATTERNS = [
 # ==================== FILESYSTEM ====================
 "remove-item",
@@ -202,17 +203,27 @@ DESTRUCTIVE_COMMAND_PATTERNS = [
 
 ]
 
-# not meant for security but for confirmation and check, this method allow chat loop to requestion[in voice] to user wheter danger-causing prompt is his explicit choice or not
+def command_is_destructive(arguments: dict) -> bool:
+    return is_destructive_command(arguments.get("command", ""))
+
+
+def writes_over_existing_file(arguments: dict) -> bool:
+    """write_file sirf tab confirm maangta hai jab existing file overwrite ho."""
+    try:
+        return file_exists(arguments.get("path", ""))
+    except (ValueError, OSError):
+        return False  # invalid path: tool khud reject karega, kuch touch nahi hota
+
+
 def requires_confirmation(
     tool_definition: ToolDefinition,
     arguments: dict,
 ) -> bool:
     if not tool_definition.requires_confirmation:
         return False
-
-    command = arguments.get("command", "")
-
-    return is_destructive_command(command)
+    if tool_definition.confirm_when is None:
+        return True
+    return tool_definition.confirm_when(arguments)
 
 def is_destructive_command(command: str) -> bool:
     normalized_command = command.lower().strip()
