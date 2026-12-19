@@ -93,6 +93,30 @@ class WeatherArgs(BaseModel): # Represents the arguments required for a weather 
     city : str
 class CommandArgs(BaseModel): # Represents the arguments required for a command execution tool call, including the command string to be executed.
     command : str
+    
+class ListFilesArgs(BaseModel):
+    path: str = Field(default="/", description="Directory to list. '/' is the workspace root.")
+
+
+class ReadFileArgs(BaseModel):
+    path: str = Field(description="File to read, for example '/notes/todo.txt'.")
+    offset: int = Field(default=0, ge=0, description="Line to start reading from (0-based).")
+    limit: int = Field(default=200, ge=1, le=2000, description="Maximum number of lines to return.")
+
+
+class WriteFileArgs(BaseModel):
+    path: str = Field(description="File to create or overwrite, for example '/app/main.py'.")
+    content: str = Field(description="Full text content of the file.")
+
+
+class EditFileArgs(BaseModel):
+    path: str = Field(description="File to edit.")
+    old_text: str = Field(description="Exact text to replace. Must be unique in the file.")
+    new_text: str = Field(description="Replacement text.")
+
+
+class DeletePathArgs(BaseModel):
+    path: str = Field(description="File or folder to delete. Folders are deleted with everything inside.")    
 class PendingAction(BaseModel): # Represents a pending action that requires confirmation before execution, including the name of the tool to be called and the arguments for the tool call.
     tool_name: str
     arguments: dict  
