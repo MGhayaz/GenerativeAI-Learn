@@ -10,8 +10,8 @@ from llms.client import get_client_with_index
 from llms.usage import estimate_content_tokens, extract_usage
 from models.schemas import LLMCallRecord, UsageSnapshot
 from prompts.system import SYSTEM_PROMPT
-import httpx 
 from tools.schema_builder import build_gemini_tools
+from llms.transport import is_transport_error
 
 logger = logging.getLogger(__name__)
 # RETRYABLE_STATUS_CODES = {429, 500, 502, 503, 504}
@@ -70,8 +70,7 @@ def _retry_or_raise(
 ) -> None:
     """Apply the existing retry policy or raise a normalized LLM error."""
     status_code = _status_of(exc)
-
-    if isinstance(exc, httpx.TransportError):  # timeout ya network
+    if is_transport_error(exc):  # timeout ya network
         max_retries = min(max_retries, settings.llm_max_transport_retries)
     elif status_code not in settings.retryable_status_codes and not _is_bad_key(exc):
         logger.exception("Non-retryable Gemini error: %s", status_code)
@@ -118,16 +117,15 @@ def _generate_llm_response(history: Any,iteration: int,) -> tuple[Any, LLMCallRe
                 ),
             )
 
-        except (ServerError, ClientError,httpx.TransportError) as exc:
+        except Exception as exc:
+            if not (isinstance(exc, (ServerError, ClientError)) or is_transport_error(exc)):
+                logger.exception("Unexpected Gemini API error")
+                raise LLMError("Failed to generate LLM response.") from exc
             _retry_or_raise(
                 exc=exc,
                 attempt=attempt,
                 max_retries=max_retries,
             )
-
-        except Exception as exc:
-            logger.exception("Unexpected Gemini API error")
-            raise LLMError("Failed to generate LLM response.") from exc
 
         else: # Purpose : Build the call record for successful responses
             latency_ms = int((time.perf_counter() - started) * 1000)

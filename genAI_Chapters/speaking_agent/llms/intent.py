@@ -4,6 +4,7 @@ from google.genai import types
 
 from core.config import settings
 from llms.client import get_client
+from llms.transport import is_timeout_error
 from models.schemas import PendingIntent
 from prompts.intent import INTENT_SYSTEM_PROMPT
 
@@ -42,11 +43,13 @@ def classify_pending_reply(user_text: str, action_summary: str) -> PendingIntent
                 ),
             )
             return _parse_intent(response.text)
-        except Exception:
+        except Exception as exc:
             logger.warning(
                 "Intent classification attempt %d/%d failed",
                 attempt,
                 settings.intent_max_attempts,
                 exc_info=True,
             )
+            if is_timeout_error(exc):
+                break  # user ko dobara wait mat karao
     return UNCLEAR

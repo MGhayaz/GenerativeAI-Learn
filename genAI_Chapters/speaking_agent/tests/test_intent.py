@@ -83,3 +83,11 @@ def test_request_carries_action_reply_and_strict_config(monkeypatch):
     assert config.response_schema is PendingIntent
     assert config.response_mime_type == "application/json"
     assert config.http_options.timeout == intent.settings.intent_timeout_ms
+
+
+def test_timeout_is_not_retried(monkeypatch):
+    import httpx
+
+    calls = install_client(monkeypatch, [httpx.ReadTimeout("slow"), '{"intent": "confirm", "remaining_query": ""}'])
+    assert intent.classify_pending_reply("yes", "delete_path /x") == intent.UNCLEAR
+    assert len(calls) == 1
