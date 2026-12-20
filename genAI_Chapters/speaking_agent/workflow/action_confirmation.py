@@ -1,4 +1,3 @@
-
 import time
 from dataclasses import dataclass
 
@@ -15,13 +14,12 @@ class PendingActionResolution:
     model_input: str
     tool_record: ToolCallRecord | None = None
 
-def _describe_action(pending_action: PendingAction) -> tuple[str, str]:
-    """(label, preview). File content kabhi model_input mein echo nahi hota."""
-    command = pending_action.arguments.get("command")
-    if command is not None:
-        return "command", cap_text(str(command), settings.command_preview_chars).text
+
+def _describe_action(pending_action: PendingAction) -> str:
+    """Short preview for the model. File content is never echoed back."""
     subject = f"{pending_action.tool_name} {pending_action.arguments.get('path', '')}".strip()
-    return "action", cap_text(subject, settings.command_preview_chars).text
+    return cap_text(subject, settings.action_preview_chars).text
+
 
 def _execute_confirmed_action(
     pending_action: PendingAction,
@@ -45,11 +43,9 @@ def _execute_confirmed_action(
         settings.max_tool_output_chars,
     ).text
 
-    label, preview = _describe_action(pending_action)
-
     model_input = (
-        f"The user confirmed. The {label} "
-        f"`{preview}` was executed. "
+        f"The user confirmed. The action "
+        f"`{_describe_action(pending_action)}` was executed. "
         f"success={result.success}. "
         f"Output: {output_text}"
     )
@@ -58,6 +54,8 @@ def _execute_confirmed_action(
         model_input=model_input,
         tool_record=tool_record,
     )
+
+
 def resolve_pending_action(
     pending_action: PendingAction,
     user_text: str,
@@ -69,7 +67,7 @@ def resolve_pending_action(
     if is_rejection(user_text):
         return PendingActionResolution(
             model_input=(
-                "The user declined. The pending command was NOT executed. "
+                "The user declined. The pending action was NOT executed. "
                 "Acknowledge and do not retry it."
             )
         )

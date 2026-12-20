@@ -1,23 +1,22 @@
-from tools.command import execute_command
-from tools.weather import weather
-from models.schemas import WeatherArgs, CommandArgs, ToolDefinition, ListFilesArgs, ReadFileArgs, WriteFileArgs, EditFileArgs, DeletePathArgs,ListFilesArgs, ReadFileArgs
-
+from models.schemas import (
+    DeletePathArgs,
+    EditFileArgs,
+    ListFilesArgs,
+    ReadFileArgs,
+    ToolDefinition,
+    WeatherArgs,
+    WriteFileArgs,
+)
 from tools.filesystem import delete_path, edit_file, list_files, read_file, write_file
-from tools.policy import command_is_destructive, writes_over_existing_file
+from tools.policy import writes_over_existing_file
+from tools.weather import weather
 
-TOOL_REGISTRY : dict[str,ToolDefinition] = {
-    "weather" : ToolDefinition(
-        function = weather,
-        schemas = WeatherArgs,
-        description= "Get current weather of a city.",
-        requires_confirmation= False,
-    ),
-    "execute_command" : ToolDefinition(
-        function = execute_command,
-        schemas = CommandArgs,
-        description= "Execute a shell command on the local Windows machine and return the output.",
-        requires_confirmation= True, # this tool does require confimration from user to make wild changes eg : file deletion etc
-        confirm_when=command_is_destructive,
+TOOL_REGISTRY: dict[str, ToolDefinition] = {
+    "weather": ToolDefinition(
+        function=weather,
+        schemas=WeatherArgs,
+        description="Get current weather of a city.",
+        requires_confirmation=False,
     ),
     "list_files": ToolDefinition(
         function=list_files,
@@ -50,4 +49,4 @@ TOOL_REGISTRY : dict[str,ToolDefinition] = {
         description="Delete a file, or a folder with everything inside it. Always needs user confirmation.",
         requires_confirmation=True,
     ),
-}   
+}

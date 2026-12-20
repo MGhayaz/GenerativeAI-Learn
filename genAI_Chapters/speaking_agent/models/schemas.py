@@ -92,8 +92,6 @@ class ToolDefinition(BaseModel): # Represents the definition of a tool that can 
     
 class WeatherArgs(BaseModel): # Represents the arguments required for a weather tool call, including the city for which the weather information is requested.
     city : str
-class CommandArgs(BaseModel): # Represents the arguments required for a command execution tool call, including the command string to be executed.
-    command : str
     
 class ListFilesArgs(BaseModel):
     path: str = Field(default="/", description="Directory to list. '/' is the workspace root.")

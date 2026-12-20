@@ -3,7 +3,7 @@ from types import SimpleNamespace
 import pytest
 from deepagents.backends import FilesystemBackend
 
-from models.schemas import PendingAction, ToolDefinition, ToolResult
+from models.schemas import PendingAction
 from tools import filesystem, policy, registry
 from tools.executor import execute_tool_call
 from workflow.confirmation_message import build_confirmation_message
@@ -53,11 +53,6 @@ def test_invalid_write_path_is_not_gated_and_tool_rejects_it(workspace):
 def test_read_only_tools_are_not_gated(workspace):
     assert gate("list_files", {"path": "/"}) is False
     assert gate("read_file", {"path": "/a.txt"}) is False
-
-
-def test_execute_command_still_gated_by_destructive_patterns():
-    assert gate("execute_command", {"command": "Remove-Item x"}) is True
-    assert gate("execute_command", {"command": "Get-ChildItem"}) is False
 
 
 def test_executor_returns_pending_action_for_delete_without_deleting(workspace):
