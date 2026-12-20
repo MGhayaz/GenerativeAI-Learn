@@ -48,6 +48,11 @@ class Settings(BaseSettings):
     llm_retry_base_delay: float = 1.0
     llm_retry_max_delay: float = 8.0
 
+    intent_model_name: str | None = None  # None = same as model_name
+    intent_timeout_ms: int = Field(default=12_000, ge=1_000)
+    intent_max_attempts: int = Field(default=2, ge=1, le=3)
+    intent_max_remaining_chars: int = Field(default=500, ge=50)
+
     voice_name: str = "Leda"
 
     working_directory: Path

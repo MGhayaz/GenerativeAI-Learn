@@ -8,6 +8,7 @@ ToolCallStatus = Literal[
 TurnStatus = Literal[
     "success", "partial_failure", "failed", "awaiting_confirmation"
 ]
+PendingIntentName = Literal["confirm", "reject", "repeat", "other", "unclear"]
 class ToolCallRecord(BaseModel): # Represents a record of a tool call made during a turn in the conversation, including details about the tool, arguments, status, result, error, and latency.
     tool_name: str
     arguments: dict
@@ -140,11 +141,8 @@ class TTSResult(BaseModel): # Represents the result of a text-to-speech operatio
     success: bool
     audio_data: bytes | None = None
     error: str | None = None      
-    
-    
-# # PendingAction(
-#     tool_name="execute_command",
-#     arguments={
-#         "command": "Remove-Item test.txt"
-#     }
-# )    
+
+class PendingIntent(BaseModel):
+    """LLM's reading of the user's reply to a pending confirmation."""
+    intent: PendingIntentName
+    remaining_query: str    
