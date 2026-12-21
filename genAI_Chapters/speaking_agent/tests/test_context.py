@@ -598,3 +598,37 @@ def test_build_context_info_handles_empty_remaining_window():
     assert info.chars_saved_by_compaction == 0
     assert info.trimmed_this_turn is True
     assert info.predicted_prompt_tokens == 20
+
+def test_compact_trims_long_function_call_args():
+    content = model_call("write_file", {"path": "/a.py", "content": "x" * 1000})
+    out, saved = compact_content(content, 300)
+    args = out.parts[0].function_call.args
+    assert args["content"].startswith("x" * 300) and "[trimmed 700 chars]" in args["content"]
+    assert args["path"] == "/a.py"
+    assert out.parts[0].function_call.name == "write_file"
+    assert saved == 1000 - len(args["content"])
+
+
+def test_compact_leaves_short_args_untouched():
+    content = model_call("delete_path", {"path": "/Nvidia"})
+    out, saved = compact_content(content, 300)
+    assert out is content and saved == 0
+
+
+def test_compact_call_does_not_mutate_original_and_keeps_signature():
+    content = types.Content(
+        role="model",
+        parts=[types.Part(
+            function_call=types.FunctionCall(name="write_file", args={"path": "/a", "content": "x" * 1000}),
+            thought_signature=b"sig",
+        )],
+    )
+    out, _ = compact_content(content, 300)
+    assert content.parts[0].function_call.args["content"] == "x" * 1000
+    assert out.parts[0].thought_signature == b"sig"
+
+
+def test_compact_handles_non_string_args():
+    content = model_call("read_file", {"path": "/a", "offset": 0, "limit": 200})
+    out, saved = compact_content(content, 300)
+    assert out is content and saved == 0

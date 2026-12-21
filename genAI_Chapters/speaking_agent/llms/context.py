@@ -105,37 +105,44 @@ def _shrink(text: str, max_chars: int) -> str | None:
     stub = text[:max_chars] + f"... [trimmed {len(text) - max_chars} chars]"
     return stub if len(stub) < len(text) else None
 
+def _compact_strings(values: dict | None, keys: tuple[str, ...] | None, max_chars: int) -> int:
+    """values ke bade string fields in-place stub karo (keys None = sab). Returns chars saved."""
+    saved = 0
+    for key, value in (values or {}).items():
+        if keys is not None and key not in keys:
+            continue
+        if not isinstance(value, str):
+            continue
+        stub = _shrink(value, max_chars)
+        if stub is None:
+            continue
+        saved += len(value) - len(stub)
+        values[key] = stub
+    return saved
+
 
 def compact_content(
     content: types.Content,
     max_chars: int,
 ) -> tuple[types.Content, int]:
-    """Purane turn ke function_response ke bade 'result'/'error' strings chhote karo.
+    """Purane turn ke function_call args aur function_response 'result'/'error' ke bade strings chhote karo.
 
     Copy pe kaam hota hai, original kabhi mutate nahi. Kuch compact nahi hua toh
-    wahi original object wapas aata hai. Part structure, function_call aur text
+    wahi original object wapas aata hai. Part structure, function names aur text
     kabhi nahi chhedte, taaki call/response ki pairing na tootey.
     Returns (content, chars_saved).
     """
     parts = content.parts or []
-    if not any(part.function_response for part in parts):
+    if not any(part.function_call or part.function_response for part in parts):
         return content, 0
 
     compacted = content.model_copy(deep=True)
     chars_saved = 0
     for part in compacted.parts or []:
-        resp = part.function_response
-        if resp is None or not resp.response:
-            continue
-        for key in ("result", "error"):
-            value = resp.response.get(key)
-            if not isinstance(value, str):
-                continue
-            stub = _shrink(value, max_chars)
-            if stub is None:
-                continue
-            chars_saved += len(value) - len(stub)
-            resp.response[key] = stub
+        if part.function_call is not None:
+            chars_saved += _compact_strings(part.function_call.args, None, max_chars)
+        if part.function_response is not None:
+            chars_saved += _compact_strings(part.function_response.response, ("result", "error"), max_chars)
 
     if chars_saved == 0:
         return content, 0
