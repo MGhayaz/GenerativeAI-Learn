@@ -4,6 +4,7 @@ from core.config import settings
 import logging
 logger = logging.getLogger(__name__)
 recognizer = sr.Recognizer()
+recognizer.operation_timeout = settings.stt_timeout_seconds  # warna wifi atakne pe app hang hota hai
 def record_audio()-> sr.AudioData: 
     try:
         with sr.Microphone() as mic : # mic file is open

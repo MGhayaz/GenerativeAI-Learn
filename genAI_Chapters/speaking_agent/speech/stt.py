@@ -17,7 +17,7 @@ def speech_to_text(audio):
             success=False,
             error="🗣️LLM: Please repeat the last sentence"
         )
-    except sr.RequestError as e: 
+    except (sr.RequestError, TimeoutError) as e: 
         return SpeechResult(
             success=False,
             error=f"Speech API error: {e}"

@@ -44,6 +44,8 @@ class Settings(BaseSettings):
 
     max_write_chars: int = Field(default=200_000, ge=1_000)
 
+    stt_timeout_seconds: float = Field(default=15.0, ge=3.0)
+
     llm_max_retries: int = 3
     llm_retry_base_delay: float = 1.0
     llm_retry_max_delay: float = 8.0
