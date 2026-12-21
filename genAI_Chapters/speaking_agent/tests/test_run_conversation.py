@@ -4,8 +4,15 @@ import pytest
 from google.genai import types
 
 from core.errors import LLMError
-from models.schemas import LLMCallRecord, SpeechResult, UsageSnapshot
-from workflow import chat_loop, turn_persistence
+from models.schemas import (
+    LLMCallRecord,
+    PendingAction,
+    PendingIntent,
+    SpeechResult,
+    ToolResult,
+    UsageSnapshot,
+)
+from workflow import action_confirmation, chat_loop, turn_persistence
 
 
 def speech(text: str) -> SpeechResult:
@@ -81,3 +88,87 @@ def test_llm_failure_is_saved_and_apologised(harness, monkeypatch):
 
     assert harness.saved[0].status == "failed"
     assert harness.spoken == [chat_loop.FAILED_REPLY]
+
+
+# ---------- confirmation gate ----------
+
+PENDING = PendingAction(tool_name="delete_path", arguments={"path": "/ghost"})
+
+
+@pytest.fixture
+def gated(harness, monkeypatch):
+    """First tool loop asks for confirmation, later ones finish normally."""
+    state = SimpleNamespace(calls=0)
+
+    def fake_loop(**kwargs):
+        state.calls += 1
+        gate = state.calls == 1
+        return SimpleNamespace(
+            response=make_response(),
+            history=kwargs["history"],
+            requires_confirmation=gate,
+            pending_action=PENDING if gate else None,
+        )
+
+    monkeypatch.setattr(chat_loop, "run_tool_loop", fake_loop)
+    return harness
+
+
+def test_ambiguous_reply_reasks_without_starting_a_turn(gated, monkeypatch):
+    monkeypatch.setattr(
+        action_confirmation,
+        "classify_pending_reply",
+        lambda user_text, action_summary: PendingIntent(intent="unclear", remaining_query=""),
+    )
+    gated.utterances[:] = [speech("delete ghost"), speech("hmm maybe"), speech("exit")]
+
+    chat_loop.run_conversation()
+
+    assert [r.status for r in gated.saved] == ["awaiting_confirmation"]
+    assert gated.spoken[-1].startswith(chat_loop.REASK_PREFIX)
+
+
+def test_repeat_phrase_reannounces_without_classifier_or_turn(gated, monkeypatch):
+    def unexpected(*args, **kwargs):
+        pytest.fail("Classifier must not run for an exact repeat phrase")
+
+    monkeypatch.setattr(action_confirmation, "classify_pending_reply", unexpected)
+    gated.utterances[:] = [speech("delete ghost"), speech("can you repeat"), speech("exit")]
+
+    chat_loop.run_conversation()
+
+    assert len(gated.saved) == 1
+    assert len(gated.spoken) == 2 and gated.spoken[0] == gated.spoken[1]
+
+
+def test_classified_confirm_runs_action_and_forwards_extra_request(gated, monkeypatch):
+    monkeypatch.setattr(
+        action_confirmation,
+        "classify_pending_reply",
+        lambda user_text, action_summary: PendingIntent(
+            intent="confirm", remaining_query="list the files"
+        ),
+    )
+    monkeypatch.setattr(
+        action_confirmation,
+        "execute_pending_action",
+        lambda action: ToolResult(success=True, result="Deleted /ghost."),
+    )
+    seen = []
+
+    def generate(**kwargs):
+        seen.append(kwargs["history"][-1].parts[0].text)
+        return make_response(), make_call()
+
+    monkeypatch.setattr(chat_loop.chat, "generate_content", generate)
+    gated.utterances[:] = [
+        speech("delete ghost"),
+        speech("haan kar do aur files dikhao"),
+        speech("exit"),
+    ]
+
+    chat_loop.run_conversation()
+
+    assert [r.status for r in gated.saved] == ["awaiting_confirmation", "success"]
+    assert gated.saved[1].tool_calls[0].tool_name == "delete_path"
+    assert seen[-1].endswith("The user also said: list the files")

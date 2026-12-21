@@ -25,14 +25,14 @@ from models.schemas import (
     UsageTotals,
 )
 from speech import audio, microphone, stt, tts
-from workflow.action_confirmation import resolve_pending_action
-from workflow.confirmation import is_repeat
+from workflow.action_confirmation import PendingActionResolution, resolve_pending_action
 from workflow.confirmation_message import build_confirmation_message
 from workflow.resume import pending_from_docs
 from workflow.tool_loop import run_tool_loop
 from workflow.turn_persistence import commit_and_persist_turn
 
 FAILED_REPLY = "Sorry, I could not process that. Please try again."
+REASK_PREFIX = "Sorry, I did not catch that. "
 EXECUTED_BUT_NO_REPLY = (
     "A tool was run, but I could not generate a reply. "
     "Check the result before trying again."
@@ -295,11 +295,14 @@ def _speak_response(
         logger.warning("Audio playback failed: %s", exc)
 
 
-def _announce_pending(pending_action: PendingAction) -> None:
+def _announce_pending(pending_action: PendingAction, prefix: str = "") -> None:
     """Pending action ka gate message dobara bolo (fresh probe, LLM ke bina)."""
     message = build_confirmation_message(pending_action, settings.working_directory)
-    print("🗣️ LLM:", message.display)
-    _speak_response(final_content=message.display, spoken_message=message.spoken)
+    print("🗣️ LLM:", prefix + message.display)
+    _speak_response(
+        final_content=prefix + message.display,
+        spoken_message=prefix + message.spoken,
+    )
 
 
 def _listen_for_text() -> str | None:
@@ -378,26 +381,22 @@ def _init_state(
 
 
 def _build_turn_input(
-    pending_action: PendingAction | None,
+    resolution: PendingActionResolution | None,
     user_text: str,
 ) -> tuple[str, list[ToolCallRecord]]:
-    """Pending action ho toh user ke jawab se resolve karo.
+    """Pending action ka resolution ho toh uska model_input aur tool record lo.
 
-    Returns (model_input, records). Na confirm na reject: user_text naya query
-    maana jaata hai, aur pending drop (caller execution se naya pending leta hai).
+    Na confirm na reject (outcome 'other'): user_text naya query maana jaata hai,
+    aur pending drop (caller execution se naya pending leta hai).
     """
-    if pending_action is None:
+    if resolution is None:
         return user_text, []
 
-    resolution = resolve_pending_action(
-        pending_action=pending_action,
-        user_text=user_text,
-    )
     records = [resolution.tool_record] if resolution.tool_record is not None else []
     return resolution.model_input, records
 
 
-def _build_turn_context( # purpose: poore turn ke liye ek hi context (freeze rule)
+def _build_turn_context(
     state: ConversationState,
     model_input: str,
     params: ContextParams,
@@ -444,13 +443,22 @@ def run_conversation(resume: str | None = None) -> None:
         if user_text.lower().strip() in settings.chat_closure_set:
             print("🗣️LLM: Good Bye Sir")
             break
-        if pending_action is not None and is_repeat(user_text):
-            _announce_pending(pending_action)
-            continue
+
+        resolution = None
+        if pending_action is not None:
+            resolution = resolve_pending_action(
+                pending_action=pending_action,
+                user_text=user_text,
+            )
+            if resolution.outcome in ("repeat", "reask"):
+                # sirf dobara poochho: na LLM turn, na DB record
+                prefix = REASK_PREFIX if resolution.outcome == "reask" else ""
+                _announce_pending(pending_action, prefix=prefix)
+                continue
 
         # genuine turn ka start
         turn_index += 1
-        model_input, tool_records = _build_turn_input(pending_action, user_text)
+        model_input, tool_records = _build_turn_input(resolution, user_text)
         built = _build_turn_context(state, model_input, params)
 
         execution = _process_model_turn(
