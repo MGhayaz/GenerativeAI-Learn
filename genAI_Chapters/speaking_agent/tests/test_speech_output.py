@@ -120,3 +120,21 @@ def test_speak_response_deletes_temp_file_when_playback_fails(
 
     assert not audio_file.exists()
 
+def test_speak_response_cleans_markdown_before_tts(monkeypatch) -> None:
+    sent = []
+    monkeypatch.setattr(
+        chat_loop.tts,
+        "generate_tts",
+        lambda final_content: sent.append(final_content)
+        or TTSResult(success=False, error="skip"),
+    )
+    chat_loop._speak_response(final_content="**Done:** `/a.txt`", spoken_message=None)
+    assert sent == ["Done: /a.txt."]
+
+
+def test_speak_response_skips_tts_when_nothing_is_speakable(monkeypatch) -> None:
+    def unexpected(final_content):
+        pytest.fail("TTS must not run for code-only replies")
+
+    monkeypatch.setattr(chat_loop.tts, "generate_tts", unexpected)
+    chat_loop._speak_response(final_content="```print(1)```", spoken_message=None)

@@ -25,7 +25,7 @@ from models.schemas import (
     UsageTotals,
 )
 from tools.session import END_SESSION_TOOL
-from speech import audio, microphone, stt, tts
+from speech import audio, microphone, stt, tts, text_cleaner
 from workflow.action_confirmation import PendingActionResolution, resolve_pending_action
 from workflow.confirmation_message import build_confirmation_message
 from workflow.resume import pending_from_docs
@@ -287,7 +287,10 @@ def _speak_response(
     """Generate and play the assistant response audio."""
     # Terminal mein display print hoga (poori command, impact, warning),
     # TTS spoken bolega, aur DB aur LLM history mein display jaata hai.
-    tts_result = tts.generate_tts(final_content=spoken_message or final_content)
+    text = text_cleaner.clean_for_speech(spoken_message or final_content)
+    if not text:
+        return  # sirf code ya emoji: screen pe dikha, bolne ko kuch nahi
+    tts_result = tts.generate_tts(final_content=text)
 
     if not tts_result.success:
         print(f"TTS error: {tts_result.error}")
