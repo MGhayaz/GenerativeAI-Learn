@@ -24,6 +24,7 @@ from models.schemas import (
     TurnStatus,
     UsageTotals,
 )
+from tools.session import END_SESSION_TOOL
 from speech import audio, microphone, stt, tts
 from workflow.action_confirmation import PendingActionResolution, resolve_pending_action
 from workflow.confirmation_message import build_confirmation_message
@@ -66,6 +67,12 @@ def _has_unanswered_call(contents: list[types.Content]) -> bool:
     last = contents[-1]
     return last.role == "model" and any(p.function_call for p in last.parts or [])
 
+def _session_ended(execution: TurnExecutionResult) -> bool:
+    """LLM ne end_session tool chalaya: reply bolne ke baad loop band."""
+    return any(
+        r.tool_name == END_SESSION_TOOL and r.status == "success"
+        for r in execution.tool_records
+    )
 
 def _unqueued_note(records: list[ToolCallRecord]) -> str:
     extra = sum(r.status == "awaiting_confirmation" for r in records) - 1
@@ -485,3 +492,5 @@ def run_conversation(resume: str | None = None) -> None:
             built=built,
         )
         _deliver_reply(execution, spoken_message)
+        if _session_ended(execution):
+            break

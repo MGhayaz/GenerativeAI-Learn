@@ -53,6 +53,7 @@ def test_invalid_write_path_is_not_gated_and_tool_rejects_it(workspace):
 def test_read_only_tools_are_not_gated(workspace):
     assert gate("list_files", {"path": "/"}) is False
     assert gate("read_file", {"path": "/a.txt"}) is False
+    assert gate("end_session", {"reason": "bye"}) is False
 
 
 def test_executor_returns_pending_action_for_delete_without_deleting(workspace):

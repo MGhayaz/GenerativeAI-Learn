@@ -116,7 +116,11 @@ class EditFileArgs(BaseModel):
 
 
 class DeletePathArgs(BaseModel):
-    path: str = Field(description="File or folder to delete. Folders are deleted with everything inside.")    
+    path: str = Field(description="File or folder to delete. Folders are deleted with everything inside.")  
+
+class EndSessionArgs(BaseModel):
+    reason: str = Field(default="", description="Short reason, for example 'user said goodbye'.")
+
 class PendingAction(BaseModel): # Represents a pending action that requires confirmation before execution, including the name of the tool to be called and the arguments for the tool call.
     tool_name: str
     arguments: dict  

@@ -11,6 +11,7 @@ from models.schemas import (
     SpeechResult,
     ToolResult,
     UsageSnapshot,
+    ToolCallRecord,
 )
 from workflow import action_confirmation, chat_loop, turn_persistence
 
@@ -172,3 +173,24 @@ def test_classified_confirm_runs_action_and_forwards_extra_request(gated, monkey
     assert [r.status for r in gated.saved] == ["awaiting_confirmation", "success"]
     assert gated.saved[1].tool_calls[0].tool_name == "delete_path"
     assert seen[-1].endswith("The user also said: list the files")
+
+def test_end_session_tool_stops_the_loop_after_the_reply(harness, monkeypatch):
+    def fake_loop(**kwargs):
+        kwargs["tool_records"].append(
+            ToolCallRecord(tool_name="end_session", arguments={}, status="success", latency_ms=1)
+        )
+        return SimpleNamespace(
+            response=make_response(),
+            history=kwargs["history"],
+            requires_confirmation=False,
+            pending_action=None,
+        )
+
+    monkeypatch.setattr(chat_loop, "run_tool_loop", fake_loop)
+    harness.utterances[:] = [speech("ok that is all"), speech("must not be read")]
+
+    chat_loop.run_conversation()
+
+    assert len(harness.saved) == 1
+    assert harness.spoken == ["Hi"]
+    assert len(harness.utterances) == 1  # dusra utterance padha hi nahi gaya

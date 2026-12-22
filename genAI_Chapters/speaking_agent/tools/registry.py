@@ -6,10 +6,12 @@ from models.schemas import (
     ToolDefinition,
     WeatherArgs,
     WriteFileArgs,
+    EndSessionArgs,
 )
 from tools.filesystem import delete_path, edit_file, list_files, read_file, write_file
 from tools.policy import writes_over_existing_file
 from tools.weather import weather
+from tools.session import end_session
 
 TOOL_REGISTRY: dict[str, ToolDefinition] = {
     "weather": ToolDefinition(
@@ -48,5 +50,11 @@ TOOL_REGISTRY: dict[str, ToolDefinition] = {
         schemas=DeletePathArgs,
         description="Delete a file, or a folder with everything inside it. Always needs user confirmation.",
         requires_confirmation=True,
+    ),
+    "end_session": ToolDefinition(
+    function=end_session,
+    schemas=EndSessionArgs,
+    description="End the conversation. Call only when the user clearly says goodbye or asks to stop or close the assistant.",
+    requires_confirmation=False,
     ),
 }
