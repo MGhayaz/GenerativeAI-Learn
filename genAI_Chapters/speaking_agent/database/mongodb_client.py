@@ -1,10 +1,16 @@
 from core.config import settings
 from pymongo import MongoClient
 
-MONGODB_CONNECTION_STRING =f"mongodb+srv://{settings.mongodb_connection_id}:{settings.mongodb_connection_password}@speaking-agent-cluster.gb3iwdu.mongodb.net/"
+from urllib.parse import quote_plus
+
+_CONNECTION_URI = (
+    f"mongodb+srv://{quote_plus(settings.mongodb_connection_id)}:"
+    f"{quote_plus(settings.mongodb_connection_password.get_secret_value())}"
+    f"@{settings.mongodb_host}/"
+)
 
 mongo_client = MongoClient(
-    MONGODB_CONNECTION_STRING,
+    _CONNECTION_URI,
     serverSelectionTimeoutMS=settings.mongodb_timeout_ms)
 
 conversational_log_database = mongo_client[settings.mongodb_database_name]

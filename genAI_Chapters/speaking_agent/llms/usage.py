@@ -7,22 +7,22 @@ from google.genai import types
 
 from models.schemas import LLMCallRecord, UsageSnapshot, UsageTotals
 
-DEFAULT_CHARS_PER_TOKEN = 3.5 # Default average number of characters per token, used for estimating token counts from text length.
+from core.config import settings
 
 
 def estimate_tokens(
     text: str,
-    chars_per_token: float = DEFAULT_CHARS_PER_TOKEN,
+    chars_per_token: float | None = None,
 ) -> int:
     # Estimate token count from text length. This is a rough approximation and may not match the actual tokenization used by the model.
     if not text:
         return 0
-    return math.ceil(len(text) / chars_per_token)
+    return math.ceil(len(text) / (chars_per_token or settings.chars_per_token))
 
 
 def estimate_content_tokens(
     content: types.Content,
-    chars_per_token: float = DEFAULT_CHARS_PER_TOKEN,
+    chars_per_token: float | None = None,
 ) -> int:
     # Estimate token count from a Content object, including text and function call parts.
     total = 0

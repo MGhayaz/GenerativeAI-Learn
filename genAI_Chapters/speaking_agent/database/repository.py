@@ -2,6 +2,7 @@ import logging
 from pymongo.errors import PyMongoError
 from database.mongodb_client import turns_collection
 from models.schemas import TurnRecord
+from core.config import settings
 
 logger = logging.getLogger(__name__)
 def save_turn(turn: TurnRecord) -> None:
@@ -11,13 +12,13 @@ def save_turn(turn: TurnRecord) -> None:
     except PyMongoError:
         logger.error("Failed to persist turn", exc_info=True)
 
-def load_turns(conversation_id: str, limit: int = 50) -> list[dict]:
+def load_turns(conversation_id: str, limit: int | None = None) -> list[dict]:
     """Conversation ke last `limit` turns (saare statuses), turn_index ascending."""
     try:
         docs = list(
             turns_collection.find({"conversation_id": conversation_id})
             .sort("turn_index", -1)
-            .limit(limit)
+            .limit(limit or settings.resume_turn_limit)
         )
     except PyMongoError:
         logger.error("Failed to load turns", exc_info=True)
