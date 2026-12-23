@@ -30,7 +30,7 @@ from google import genai
 from google.genai import types
 
 from core.config import settings
-from database.mongodb_client import turns_collection
+from database.mongodb_client import get_turns_collection
 from llms.history import contents_from_docs
 from prompts.system import SYSTEM_PROMPT
 from tools.schema_builder import build_gemini_tools
@@ -85,7 +85,7 @@ def load_sample_turns(conversation_id: str | None, limit: int):
 
     if conversation_id is None:
         # sabse [LATEST] naya tool-call wala turn dhundo, usi pe khatam hone wale turns lo
-        anchor = turns_collection.find_one(
+        anchor = get_turns_collection().find_one(
             {
                 # MongoDB ka $in operator specified statuses mein se matching documents select karta.
                 "status": {"$in": ["success", "partial_failure"]}, 
@@ -102,7 +102,7 @@ def load_sample_turns(conversation_id: str | None, limit: int):
         query["turn_index"] = {"$lte": anchor["turn_index"]}
 
     query["conversation_id"] = conversation_id
-    docs = list(turns_collection.find(query).sort("turn_index", -1).limit(limit))
+    docs = list(get_turns_collection().find(query).sort("turn_index", -1).limit(limit))
     docs.reverse()
 
     usable = [d for d in docs if is_replayable(d)]

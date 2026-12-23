@@ -139,8 +139,9 @@ class Settings(BaseSettings):
 
     mongodb_host: str = "speaking-agent-cluster.gb3iwdu.mongodb.net"
     mongodb_database_name: str = "speaking_agent_conversation_logs"
+    mongodb_cooldown_seconds: int = Field(default=60, ge=1)
 
-    mongodb_regular_collection_name: str = "regular conversations"
+    # mongodb_regular_collection_name: str = "regular conversations"
     mongodb_turns_collection_name: str = "turns"
 
     mongodb_timeout_ms: int = Field(default=5_000, ge=1_000)

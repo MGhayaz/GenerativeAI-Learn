@@ -1,30 +1,34 @@
-from core.config import settings
-from pymongo import MongoClient
-
+from functools import cache
 from urllib.parse import quote_plus
 
-_CONNECTION_URI = (
-    f"mongodb+srv://{quote_plus(settings.mongodb_connection_id)}:"
-    f"{quote_plus(settings.mongodb_connection_password.get_secret_value())}"
-    f"@{settings.mongodb_host}/"
-)
+from pymongo import MongoClient
+from pymongo.collection import Collection
 
-mongo_client = MongoClient(
-    _CONNECTION_URI,
-    serverSelectionTimeoutMS=settings.mongodb_timeout_ms)
+from core.config import settings
 
-conversational_log_database = mongo_client[settings.mongodb_database_name]
-regular_collection = conversational_log_database[settings.mongodb_regular_collection_name]
-turns_collection = conversational_log_database[settings.mongodb_turns_collection_name]
+
+def _connection_uri() -> str:
+    return (
+        f"mongodb+srv://{quote_plus(settings.mongodb_connection_id)}:"
+        f"{quote_plus(settings.mongodb_connection_password.get_secret_value())}"
+        f"@{settings.mongodb_host}/"
+    )
+
+
+@cache
+def _client() -> MongoClient:
+    # Lazy: pehle import time pe bana tha, toh offline startup pe SRV DNS lookup app ko maar deta tha.
+    return MongoClient(
+        _connection_uri(),
+        serverSelectionTimeoutMS=settings.mongodb_timeout_ms,
+    )
+
+
+def get_turns_collection() -> Collection:
+    return _client()[settings.mongodb_database_name][settings.mongodb_turns_collection_name]
 
 
 # these indexes creation commands were only meant to run for one time while we have freshly created a collection, not meant to be run every time
-# turns_collection.create_index([("conversation_id", 1), ("turn_index", 1)])
-# turns_collection.create_index([("tool_calls.tool_name", 1), ("tool_calls.status", 1)])
-#turns_collection.create_index([("created_at", -1)])
-
-
-
-
-
-
+# get_turns_collection().create_index([("conversation_id", 1), ("turn_index", 1)])
+# get_turns_collection().create_index([("tool_calls.tool_name", 1), ("tool_calls.status", 1)])
+# get_turns_collection().create_index([("created_at", -1)])

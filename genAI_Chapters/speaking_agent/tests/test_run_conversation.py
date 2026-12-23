@@ -194,3 +194,20 @@ def test_end_session_tool_stops_the_loop_after_the_reply(harness, monkeypatch):
     assert len(harness.saved) == 1
     assert harness.spoken == ["Hi"]
     assert len(harness.utterances) == 1  # dusra utterance padha hi nahi gaya
+
+def test_context_build_failure_falls_back_to_empty_history(harness, monkeypatch):
+    real_build = chat_loop.build_context
+    calls = {"n": 0}
+
+    def flaky(state, text, params):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise ValueError("Built context must start with a user text content.")
+        return real_build(state, text, params)
+
+    monkeypatch.setattr(chat_loop, "build_context", flaky)
+    harness.utterances[:] = [speech("hello"), speech("exit")]
+
+    chat_loop.run_conversation()
+
+    assert [r.status for r in harness.saved] == ["success"]    

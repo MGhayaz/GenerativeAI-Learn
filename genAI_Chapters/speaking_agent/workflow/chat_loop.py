@@ -407,7 +407,17 @@ def _build_turn_context(
     params: ContextParams,
 ) -> BuiltContext:
     """Context turn ke start pe EK baar banta hai, poore turn ke liye same (freeze rule)."""
-    built = build_context(state, model_input, params)
+    try:
+        built = build_context(state, model_input, params)
+    except ValueError:
+        # Is waqt tak pending action execute ho chuka ho sakta hai, toh turn girana nahi:
+        # purani history ke bina chalo (state.window_start ko chhedo mat).
+        logger.exception("Context build failed; continuing with an empty history")
+        return build_context(
+            ConversationState(conversation_id=state.conversation_id),
+            model_input,
+            params,
+        )
     state.window_start = built.window_start  # trim chunk-wise, isliye state mein save
     logger.info(
         "Context built: %d turns, %d contents, predicted_prompt=%d%s",
