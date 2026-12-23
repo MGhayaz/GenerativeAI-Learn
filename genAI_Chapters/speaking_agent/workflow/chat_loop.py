@@ -6,6 +6,7 @@ from dataclasses import dataclass, replace
 from google.genai import types
 
 from core.config import settings
+from core.messages import EXECUTED_BUT_NO_REPLY, FAILED_REPLY, REASK_PREFIX
 from core.errors import AudioError, LLMError, SpeechError
 from database.repository import latest_conversation_id, load_turns
 from llms import chat, history
@@ -32,12 +33,6 @@ from workflow.resume import pending_from_docs
 from workflow.tool_loop import run_tool_loop
 from workflow.turn_persistence import commit_and_persist_turn
 
-FAILED_REPLY = "Sorry, I could not process that. Please try again."
-REASK_PREFIX = "Sorry, I did not catch that. "
-EXECUTED_BUT_NO_REPLY = (
-    "A tool was run, but I could not generate a reply. "
-    "Check the result before trying again."
-)
 logger = logging.getLogger(__name__)
 
 

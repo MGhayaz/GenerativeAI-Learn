@@ -3,6 +3,7 @@ from types import SimpleNamespace
 
 from models.schemas import TTSResult
 from speech import tts
+from prompts.tts import build_tts_input
 
 
 def make_interaction(data: str | None) -> SimpleNamespace:
@@ -125,3 +126,18 @@ def test_generate_tts_handles_provider_failure(
     assert result.error == (
         "TTS generation failed: Provider unavailable"
     )
+
+def test_style_instruction_is_prefixed_to_spoken_text(monkeypatch) -> None:
+    captured = {}
+
+    def create(**kwargs):
+        captured.update(kwargs)
+        return make_interaction(base64.b64encode(b"x").decode())
+
+    fake_client = SimpleNamespace(interactions=SimpleNamespace(create=create))
+    monkeypatch.setattr(tts, "get_client", lambda: fake_client)
+
+    tts.generate_tts("Hello there")
+
+    assert captured["input"] == build_tts_input("Hello there")
+    assert captured["input"].endswith("Hello there")    

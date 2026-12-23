@@ -8,6 +8,11 @@ ToolCallStatus = Literal[
 TurnStatus = Literal[
     "success", "partial_failure", "failed", "awaiting_confirmation"
 ]
+# Sirf ye statuses history mein jaate hain. failed turn adhoora hota hai
+# (function_call bina response ke ho sakta hai), agli call ko 400 dega.
+RETAINED_STATUSES: frozenset[TurnStatus] = frozenset(
+    {"success", "partial_failure", "awaiting_confirmation"}
+)
 PendingIntentName = Literal["confirm", "reject", "repeat", "other", "unclear"]
 class ToolCallRecord(BaseModel): # Represents a record of a tool call made during a turn in the conversation, including details about the tool, arguments, status, result, error, and latency.
     tool_name: str

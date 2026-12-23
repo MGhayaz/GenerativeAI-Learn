@@ -3,6 +3,7 @@ from dataclasses import dataclass
 from typing import Literal
 
 from core.config import settings
+from core.messages import DECLINED_INPUT
 from llms.intent import classify_pending_reply
 from models.schemas import PendingAction, ToolCallRecord
 from tools.executor import execute_pending_action
@@ -14,10 +15,7 @@ from workflow.tool_records import build_tool_call_record
 # the pending action: no LLM turn, nothing saved.
 PendingOutcome = Literal["confirmed", "rejected", "repeat", "reask", "other"]
 
-DECLINED_INPUT = (
-    "The user declined. The pending action was NOT executed. "
-    "Acknowledge and do not retry it."
-)
+
 
 
 @dataclass(frozen=True)

@@ -1,6 +1,7 @@
 import base64
 from typing import Any
 
+from prompts.tts import build_tts_input
 from llms.client import get_client
 from core.config import settings
 from models.schemas import TTSResult 
@@ -31,7 +32,7 @@ def generate_tts(final_content: str) -> TTSResult:
         try:
             interaction = get_client().interactions.create(
                 model=settings.tts_model,
-                input=f"Speak like a Russian woman speaking English: {final_content}",
+                input=build_tts_input(final_content),
                 response_format={"type": "audio"},
                 generation_config={"speech_config": [{"voice": settings.voice_name}]},
             )

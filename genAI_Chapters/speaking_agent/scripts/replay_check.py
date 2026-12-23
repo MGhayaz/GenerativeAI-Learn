@@ -34,8 +34,9 @@ from database.mongodb_client import turns_collection
 from llms.history import contents_from_docs
 from prompts.system import SYSTEM_PROMPT
 from tools.schema_builder import build_gemini_tools
+from models.schemas import RETAINED_STATUSES
 
-REPLAYABLE_STATUSES = ["success", "partial_failure", "awaiting_confirmation"]
+
 PROBE_QUESTION = (
     "Do not call any tools. Do not Hallucinate.In one short sentence, "
     "what was the first thing I asked in this conversation?"
@@ -80,7 +81,7 @@ def is_replayable(turn_doc: dict) -> bool:
 
 def load_sample_turns(conversation_id: str | None, limit: int):
     # Purpose: MongoDB se testing ke liye conversation turns fetch karna.
-    query: dict = {"status": {"$in": REPLAYABLE_STATUSES}}
+    query: dict = {"status": {"$in": RETAINED_STATUSES}}
 
     if conversation_id is None:
         # sabse [LATEST] naya tool-call wala turn dhundo, usi pe khatam hone wale turns lo

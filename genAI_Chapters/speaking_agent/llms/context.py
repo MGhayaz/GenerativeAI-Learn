@@ -2,14 +2,11 @@ import logging
 from dataclasses import dataclass, field
 from google.genai import types
 from llms.usage import estimate_content_tokens, estimate_tokens
-from models.schemas import ContextInfo
+from models.schemas import ContextInfo,RETAINED_STATUSES
 from llms.history import contents_from_docs
 
 logger = logging.getLogger(__name__)
 
-# Sirf ye statuses history mein jaate hain. failed turn adhoora hota hai
-# (function_call bina response ke ho sakta hai), agli call ko 400 dega.
-RETAINED_STATUSES = frozenset({"success", "partial_failure", "awaiting_confirmation"})
 
 
 # notes : Trim ek-ek turn ke bajaye ek saath hota hai: HIGH cross hone pe LOW tak. Beech ke turns mein history ka shuruaati hissa same rehta hai (cache ka chance), aur trim kabhi-kabhi hota hai. 

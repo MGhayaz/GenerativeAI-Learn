@@ -3,12 +3,13 @@ from google.genai import types
 
 from workflow.tool_records import build_tool_call_record
 from core.config import settings
+from core.messages import NOT_QUEUED
 from llms import history as his
 from tools.executor import execute_tool_call
 from models.schemas import ToolExecutionSummary,ToolResult,ToolCallRecord
 from tools.limiter import cap_text
 
-NOT_QUEUED = "Not queued: another action is already awaiting confirmation. Request it again later."
+
 
 # NOTE MOST_COMPLEX_THING IN PROJECT ,READ ALL TO UNDERSTAND
 
