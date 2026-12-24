@@ -490,7 +490,9 @@ def run_conversation(resume: str | None = None) -> None:
         execution, spoken_message = _apply_gate(recovered)
         pending_action = execution.pending_action
 
-        _finalize_turn(
+        _deliver_reply(execution, spoken_message)
+        # trade-off: agar bolte waqt Ctrl-C dabao toh wo turn save nahi hoga
+        _finalize_turn( 
             state=state,
             turn_index=turn_index,
             user_message=user_text,
@@ -499,6 +501,6 @@ def run_conversation(resume: str | None = None) -> None:
             has_unsent_tail=has_unsent_tail,
             built=built,
         )
-        _deliver_reply(execution, spoken_message)
+        
         if _session_ended(execution):
             break

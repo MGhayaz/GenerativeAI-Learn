@@ -20,7 +20,7 @@ def _client() -> MongoClient:
     # Lazy: pehle import time pe bana tha, toh offline startup pe SRV DNS lookup app ko maar deta tha.
     return MongoClient(
         _connection_uri(),
-        serverSelectionTimeoutMS=settings.mongodb_timeout_ms,
+        connectTimeoutMS=settings.mongodb_timeout_ms,  # SRV DNS lookup ka lifetime bhi yahi hai (default 20s)
     )
 
 
