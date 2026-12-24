@@ -61,7 +61,8 @@ class Settings(BaseSettings):
     # Whenever the system prompt or tool schemas change, measure
     # again. Otherwise prediction error may increase from ~0.7%
     # to ~3% in MongoDB documents on each turn.
-    fixed_overhead_default: int = 1410
+    fixed_overhead_default: int = 1900
+    # 1410 Old; changed on 24 December after fixing multi tool calling and iterative tool calling bottleneck and re-implementing the forbidden securityfeatures of project.
     # 1288: Old; changed on 23 December after adding EndSessionArg tool.
     # 1285: Old; changed after function argument omission section.
     # 1347: Old; changed after execute command function changes.
