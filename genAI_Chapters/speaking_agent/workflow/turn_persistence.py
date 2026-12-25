@@ -3,6 +3,8 @@ from typing import Literal
 
 from google.genai import types
 
+from core.config import settings
+
 from database.repository import save_turn
 from llms.context import ConversationState
 from models.schemas import (
@@ -13,7 +15,21 @@ from models.schemas import (
     TurnStatus,
     UsageTotals,
 )
+REDACTED_RESULT = "[results not stored]"
 
+
+def _storable(content: types.Content) -> dict:
+    """DB ke liye content dict. Kuch tools ke results (web search) store nahi hote."""
+    dumped = content.model_dump(mode="json", exclude_none=True)
+    for part in dumped.get("parts", []):
+        function_response = part.get("function_response")
+        if (
+            function_response
+            and function_response.get("name") in settings.unstored_result_tools
+            and "result" in function_response.get("response", {})
+        ):
+            function_response["response"]["result"] = REDACTED_RESULT
+    return dumped
 
 def commit_and_persist_turn(
     *,
@@ -51,7 +67,7 @@ def commit_and_persist_turn(
         status=status,
         model=model,
         llm_contents=[
-            content.model_dump(mode="json", exclude_none=True)
+            _storable(content)
             for content in turn_contents
         ],
         llm_calls=llm_calls,

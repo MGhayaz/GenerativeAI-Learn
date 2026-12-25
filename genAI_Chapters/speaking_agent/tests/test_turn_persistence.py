@@ -103,3 +103,20 @@ def test_commit_happens_before_database_save(monkeypatch):
     turn_persistence.commit_and_persist_turn(**arguments)
 
     assert events == ["commit", "save"]
+
+def test_search_results_are_not_stored_but_stay_in_memory(monkeypatch):
+    saved_records = []
+    monkeypatch.setattr(turn_persistence, "save_turn", saved_records.append)
+    search_response = types.Content(
+        role="user",
+        parts=[types.Part.from_function_response(
+            name="web_search", response={"success": True, "result": "SNIPPET TEXT"}
+        )],
+    )
+    arguments = make_arguments()
+    arguments["turn_contents"] = [make_content(), search_response]
+
+    turn_persistence.commit_and_persist_turn(**arguments)
+
+    assert "SNIPPET TEXT" not in str(saved_records[0].llm_contents)
+    assert "SNIPPET TEXT" in str(arguments["state"].turns[0].contents[1])

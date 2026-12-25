@@ -7,8 +7,11 @@ from models.schemas import (
     WeatherArgs,
     WriteFileArgs,
     EndSessionArgs,
+    WebSearchArgs,
 )
 from tools.filesystem import delete_path, edit_file, list_files, read_file, write_file
+from core.config import settings
+from tools.web_search import web_search
 from tools.policy import writes_over_existing_file
 from tools.weather import weather
 from tools.session import end_session
@@ -58,3 +61,10 @@ TOOL_REGISTRY: dict[str, ToolDefinition] = {
     requires_confirmation=False,
     ),
 }
+if settings.web_search_available:
+    TOOL_REGISTRY["web_search"] = ToolDefinition(
+        function=web_search,
+        schemas=WebSearchArgs,
+        description="Search the web for current information. Returns a few result titles, source domains and short snippets.",
+        requires_confirmation=False,
+    )

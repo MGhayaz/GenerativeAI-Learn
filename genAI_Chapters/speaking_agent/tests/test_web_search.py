@@ -147,3 +147,12 @@ def test_overlong_query_is_capped(monkeypatch):
     provider = install_provider(monkeypatch, FakeProvider([]))
     web_search_module.web_search("x" * 1000)
     assert len(provider.queries[0][0]) == web_search_module.MAX_QUERY_CHARS
+
+def test_tool_log_text_has_query_and_domains_but_no_snippets(monkeypatch):
+    install_provider(
+        monkeypatch,
+        FakeProvider([result(snippet="private snippet"), result(url="https://b.org/x")]),
+    )
+    out = web_search_module.web_search("news")
+    assert out.log_text == "query: news | sources: example.com, b.org"
+    assert "private snippet" not in out.log_text    

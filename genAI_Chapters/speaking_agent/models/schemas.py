@@ -123,6 +123,9 @@ class EditFileArgs(BaseModel):
 class DeletePathArgs(BaseModel):
     path: str = Field(description="File or folder to delete. Folders are deleted with everything inside.")  
 
+class WebSearchArgs(BaseModel):
+    query: str = Field(description="Short keyword search query, for example 'F1 race winner today'.")
+
 class EndSessionArgs(BaseModel):
     reason: str = Field(default="", description="Short reason, for example 'user said goodbye'.")
 
@@ -134,6 +137,7 @@ class ToolResult(BaseModel): # Represents the result of a tool call, including w
     success: bool
     result: str | None = None
     error: str | None = None
+    log_text: str | None = None
     requires_confirmation: bool = False
     pending_action: PendingAction | None = None   
 class ToolExecutionSummary(BaseModel): # Represents a summary of the execution of a tool, including whether the execution was successful, the result string (if any), an error message (if any), whether confirmation is required for the action, any pending action details, and a list of tool call records associated with the execution.

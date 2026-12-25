@@ -12,6 +12,7 @@ def build_tool_call_record(
 ) -> ToolCallRecord:
     """Build a consistent record for an executed or pending tool call."""
     raw_output = result.result or result.error or ""
+    stored_result = result.log_text if result.log_text is not None else result.result
 
     if result.requires_confirmation:
         status = "awaiting_confirmation"
@@ -24,7 +25,7 @@ def build_tool_call_record(
         tool_name=tool_name,
         arguments=dict(arguments),
         status=status,
-        result=(result.result or "")[:2000] or None,
+        result=(stored_result or "")[:2000] or None,
         error=(result.error or "")[:2000] or None,
         latency_ms=latency_ms,
         output_chars=len(raw_output),

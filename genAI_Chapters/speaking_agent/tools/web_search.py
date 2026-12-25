@@ -10,7 +10,7 @@ import logging
 from core.config import settings
 from core.errors import SearchError
 from models.schemas import ToolResult
-from search.formatting import format_results
+from search.formatting import format_results,source_domains
 from search.providers import SearchProvider, build_provider
 
 logger = logging.getLogger(__name__)
@@ -34,5 +34,14 @@ def web_search(query: str) -> ToolResult:
         return ToolResult(success=False, error="Web search is unavailable right now.")
 
     if not results:
-        return ToolResult(success=True, result=f'No results found for "{cleaned}".')
-    return ToolResult(success=True, result=format_results(cleaned, results))
+        return ToolResult(
+            success=True,
+            result=f'No results found for "{cleaned}".',
+            log_text=f"query: {cleaned} | sources: none",
+        )
+    return ToolResult(
+        success=True,
+        result=format_results(cleaned, results),
+        # DB mein sirf query aur source domains jaate hain, snippet nahi
+        log_text=f"query: {cleaned} | sources: {', '.join(source_domains(results)) or 'none'}",
+    )

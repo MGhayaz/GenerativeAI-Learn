@@ -68,7 +68,8 @@ class Settings(BaseSettings):
     # Whenever the system prompt or tool schemas change, measure
     # again. Otherwise prediction error may increase from ~0.7%
     # to ~3% in MongoDB documents on each turn.
-    fixed_overhead_default: int = 1938
+    fixed_overhead_default: int = 2158
+    # 1938 old ; changed on 25 in order to add websearch prompt
     # 1900 Old; changed on 25 dec after adding instructions so that model pronounces file and folder names exactly as they are without reading out long paths or code unless the user asks.
     # 1410 Old; changed on 24 December after fixing multi tool calling and iterative tool calling bottleneck and re-implementing the forbidden securityfeatures of project.
     # 1288: Old; changed on 23 December after adding EndSessionArg tool.
@@ -102,6 +103,14 @@ class Settings(BaseSettings):
     action_preview_chars: int = Field(default=300, ge=50)
 
     weather_timeout_seconds: float = Field(default=10.0, ge=1.0)
+
+    # Ye property ek hi jagah decide karti hai ki search hai ya nahi: key na ho ya switch off ho toh tool aur prompt dono se gayab.
+    web_search_enabled: bool = True
+    unstored_result_tools: frozenset[str] = frozenset({"web_search"})
+
+    @property
+    def web_search_available(self) -> bool:
+        return self.web_search_enabled and bool(self.tavily_api_key)
 
 
     # ============================================================

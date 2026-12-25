@@ -5,7 +5,7 @@ from models import schemas
 
 ARGS = [
     schemas.ListFilesArgs, schemas.ReadFileArgs, schemas.WriteFileArgs,
-    schemas.EditFileArgs, schemas.DeletePathArgs, schemas.EndSessionArgs,
+    schemas.EditFileArgs, schemas.DeletePathArgs, schemas.EndSessionArgs,schemas.WebSearchArgs,
 ]
 
 
