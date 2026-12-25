@@ -12,3 +12,5 @@ class SpeechError(ApplicationError):
 
 class AudioError(ApplicationError):
     """Raised when audio processing or playback fails."""
+class SearchError(ApplicationError):
+    """Raised when a web search provider fails."""    

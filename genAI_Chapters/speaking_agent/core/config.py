@@ -17,6 +17,13 @@ class Settings(BaseSettings):
     tavily_api_key: str | None = None
 
     # ============================================================
+    # SEARCH CONFIGURATION
+    # ============================================================
+    search_provider: Literal["tavily"] = "tavily"
+    search_timeout_seconds: float = Field(default=8.0, ge=1.0)
+    search_max_results: int = Field(default=5, ge=1, le=10)
+
+    # ============================================================
     # LLM CONFIGURATION
     # ============================================================
 
