@@ -13,7 +13,7 @@ def get_client_with_index() -> tuple[genai.Client, int]:
     
     with _lock:  # Acquires the lock to make the following operations thread-safe.
         index = _index
-        key = settings.gemini_keys[index]  # Selects the current Gemini API key using the round-robin index.
+        key = settings.gemini_keys[index].get_secret_value()  # Selects the current Gemini API key using the round-robin index.
         client = _clients.get(key)  # Checks whether a client for this API key already exists.
 
         if client is None:  # Checks whether the client has not been initialized yet.

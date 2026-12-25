@@ -12,9 +12,9 @@ class Settings(BaseSettings):
     # SECRETS / API KEYS
     # ============================================================
 
-    google_api_key: str | None = None
-    gemini_keys: list[str] = Field(default_factory=list)
-    tavily_api_key: str | None = None
+    google_api_key: SecretStr | None = None
+    gemini_keys: list[SecretStr] = Field(default_factory=list)
+    tavily_api_key: SecretStr | None = None
 
     # ============================================================
     # SEARCH CONFIGURATION
@@ -176,12 +176,16 @@ class Settings(BaseSettings):
     )
 
     @model_validator(mode="after")
-    def validate_gemini_keys(self):
+    def validate_gemini_keys(self) -> "Settings":
         keys = self.gemini_keys or (
             [self.google_api_key] if self.google_api_key else []
         )
 
-        keys = [key.strip() for key in keys if key and key.strip()]
+        keys = [
+            key
+            for key in keys
+            if key.get_secret_value().strip()
+        ]
 
         if not keys:
             raise ValueError(

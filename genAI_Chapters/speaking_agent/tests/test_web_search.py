@@ -1,6 +1,6 @@
 import pytest
 import requests
-
+from pydantic import SecretStr
 from core.errors import SearchError
 from search import providers
 from search.fake import FakeProvider
@@ -81,7 +81,7 @@ def test_tavily_request_shape_and_parsing(monkeypatch):
     ]}
     calls = install_post(monkeypatch, FakeResponse(payload))
 
-    found = providers.TavilyProvider("tvly-secret", timeout=7).search("query", 5)
+    found = providers.TavilyProvider(SecretStr("tvly-secret"), timeout=7).search("query", 5)
 
     assert calls[0]["url"] == "https://api.tavily.com/search"
     assert calls[0]["headers"] == {"Authorization": "Bearer tvly-secret"}
@@ -100,7 +100,7 @@ def test_tavily_request_shape_and_parsing(monkeypatch):
 def test_tavily_failures_become_search_errors(monkeypatch, outcome):
     install_post(monkeypatch, outcome)
     with pytest.raises(SearchError) as info:
-        providers.TavilyProvider("tvly-secret", timeout=7).search("q", 5)
+        providers.TavilyProvider(SecretStr("tvly-secret"), timeout=7).search("q", 5)
     assert "tvly-secret" not in str(info.value)
 
 
